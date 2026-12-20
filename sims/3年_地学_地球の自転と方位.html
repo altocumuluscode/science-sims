@@ -1,0 +1,1432 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>地球の自転と方位 シミュレータ</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Three.js r128 & OrbitControls -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  <!-- Google Fonts: Noto Sans JP -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Noto Sans JP', sans-serif;
+      background-color: #0f172a;
+      color: #f8fafc;
+      margin: 0;
+      overflow-x: hidden;
+    }
+    /* カスタムスライダー */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 6px;
+      background: #334155;
+      border-radius: 9999px;
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #38bdf8;
+      cursor: pointer;
+      border: 2px solid #f8fafc;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.3);
+      transition: transform 0.1s;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+    }
+    input[type="range"]::-moz-range-thumb {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #38bdf8;
+      cursor: pointer;
+      border: 2px solid #f8fafc;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.3);
+    }
+    /* キャンバスがコンテナに収まるようにする */
+    #three-container canvas, #canvas-2d {
+      display: block;
+      width: 100%;
+      height: 100%;
+      outline: none;
+    }
+    /* スクロールバーの装飾 */
+    .custom-scrollbar::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .custom-scrollbar::-webkit-scrollbar-track {
+      background: #1e293b;
+      border-radius: 4px;
+    }
+    .custom-scrollbar::-webkit-scrollbar-thumb {
+      background: #475569;
+      border-radius: 4px;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col bg-slate-900 text-slate-100 select-none">
+
+  <!-- ヘッダー -->
+  <header class="bg-slate-800/90 border-b border-slate-700 px-4 py-3 flex flex-wrap items-center justify-between gap-3 sticky top-0 z-20 backdrop-blur-sm">
+    <div class="flex items-center gap-3">
+      <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-sky-400 to-blue-600 flex items-center justify-center shadow-lg shadow-sky-500/20">
+        <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="9"></circle>
+          <path d="M3.6 9h16.8M3.6 15h16.8"></path>
+          <path d="M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"></path>
+        </svg>
+      </div>
+      <div>
+        <h1 class="text-lg sm:text-xl font-bold tracking-tight text-white leading-tight">地球の自転と方位 シミュレータ</h1>
+        <p class="text-[11px] sm:text-xs text-slate-400">中学3年理科：宇宙からの立体図と北極上空からの平面図を対応させて学ぼう</p>
+      </div>
+    </div>
+
+    <!-- 上部アクションボタン -->
+    <div class="flex flex-wrap items-center gap-2">
+      <button id="btn-toggle-play" class="px-3.5 py-2 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-sm flex items-center gap-1.5 shadow transition active:scale-95">
+        <svg id="icon-play" class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+        <svg id="icon-pause" class="w-4 h-4 hidden" fill="currentColor" viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
+        <span id="text-play">自転再生</span>
+      </button>
+
+      <div class="h-6 w-px bg-slate-700 mx-0.5 hidden sm:block"></div>
+
+      <!-- 視点プリセット -->
+      <div class="flex items-center bg-slate-900/80 p-1 rounded-lg border border-slate-700">
+        <button data-preset-cam="oblique" class="cam-preset-btn px-2.5 py-1.5 rounded-md text-xs font-medium bg-slate-700 text-white transition">斜め俯瞰</button>
+        <button data-preset-cam="north" class="cam-preset-btn px-2.5 py-1.5 rounded-md text-xs font-medium text-slate-300 hover:text-white transition">北極真上</button>
+        <button data-preset-cam="equator" class="cam-preset-btn px-2.5 py-1.5 rounded-md text-xs font-medium text-slate-300 hover:text-white transition">赤道真横</button>
+      </div>
+
+      <button id="btn-reset-all" class="px-3 py-2 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-100 text-xs sm:text-sm font-medium transition active:scale-95">
+        表示リセット
+      </button>
+    </div>
+  </header>
+
+  <!-- メイン2画面ビュー -->
+  <main class="flex-1 grid grid-cols-1 lg:grid-cols-2 gap-3 p-3 min-h-[420px]">
+    <!-- 左画面：3Dビュー (Three.js) -->
+    <section class="relative bg-slate-950 rounded-2xl border border-slate-700/80 overflow-hidden shadow-xl flex flex-col min-h-[340px] lg:min-h-[460px]">
+      <!-- ビューラベル -->
+      <div class="absolute top-3 left-3 z-10 pointer-events-none flex items-center gap-2">
+        <span class="px-2.5 py-1 rounded-md bg-slate-900/80 border border-slate-700 text-xs font-bold text-sky-300 backdrop-blur-sm">
+          3D 立体ビュー（宇宙から俯瞰）
+        </span>
+        <span id="rotation-angle-badge" class="px-2 py-1 rounded-md bg-slate-900/80 border border-slate-700 text-[11px] font-mono text-slate-300 backdrop-blur-sm">
+          自転角: 0°
+        </span>
+      </div>
+
+      <!-- 3D用トグル -->
+      <div class="absolute top-3 right-3 z-10 flex items-center gap-2">
+        <label class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-900/85 border border-slate-700 text-xs text-slate-200 cursor-pointer hover:bg-slate-800 backdrop-blur-sm">
+          <input type="checkbox" id="toggle-sunlight" class="rounded text-amber-400 focus:ring-0 accent-amber-400">
+          <span>太陽光 (昼/夜)</span>
+        </label>
+      </div>
+
+      <!-- 凡例（左下） -->
+      <div class="absolute bottom-3 left-3 z-10 pointer-events-none flex flex-wrap gap-2 bg-slate-900/75 px-2.5 py-1.5 rounded-lg border border-slate-700/70 backdrop-blur-sm text-[11px]">
+        <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-red-500"></span>北 (N)</span>
+        <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-blue-500"></span>南 (S)</span>
+        <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>東 (E)</span>
+        <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>西 (W)</span>
+      </div>
+
+      <!-- 操作ヒント（右下） -->
+      <div class="absolute bottom-3 right-3 z-10 pointer-events-none text-[10px] sm:text-[11px] text-sky-200 bg-slate-900/80 border border-sky-500/40 px-2.5 py-1 rounded backdrop-blur-sm">
+        ※ピンはドラッグ移動 / 地球上をダブルクリックでピン追加
+      </div>
+
+      <!-- Three.js マウント先 -->
+      <div id="three-container" class="w-full h-full flex-1 cursor-grab active:cursor-grabbing touch-none"></div>
+    </section>
+
+    <!-- 右画面：2D平面図 (Canvas) -->
+    <section class="relative bg-slate-950 rounded-2xl border border-slate-700/80 overflow-hidden shadow-xl flex flex-col min-h-[340px] lg:min-h-[460px]">
+      <!-- ビューラベル -->
+      <div class="absolute top-3 left-3 z-10 pointer-events-none flex items-center gap-2">
+        <span class="px-2.5 py-1 rounded-md bg-slate-900/80 border border-slate-700 text-xs font-bold text-emerald-300 backdrop-blur-sm">
+          2D 平面図（北極の真上から）
+        </span>
+      </div>
+
+      <!-- 2D用トグル -->
+      <div class="absolute top-3 right-3 z-10 flex items-center gap-2">
+        <label class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-900/85 border border-slate-700 text-xs text-slate-200 cursor-pointer hover:bg-slate-800 backdrop-blur-sm">
+          <input type="checkbox" id="toggle-rotation-guide" checked class="rounded accent-sky-400">
+          <span>自転の向き (反時計回り)</span>
+        </label>
+      </div>
+
+      <!-- ヒント（左下） -->
+      <div class="absolute bottom-3 left-3 z-10 pointer-events-none text-[11px] text-slate-300 bg-slate-900/75 px-2.5 py-1.5 rounded-lg border border-slate-700/70 backdrop-blur-sm">
+        北極(N)に向かう方向が「北」、自転の向きが「東」
+      </div>
+
+      <!-- 2D Canvas -->
+      <div class="w-full h-full flex-1 relative">
+        <canvas id="canvas-2d"></canvas>
+      </div>
+    </section>
+  </main>
+
+  <!-- 下部コントロールパネル -->
+  <footer class="bg-slate-800/95 border-t border-slate-700 px-4 py-3.5 shadow-inner">
+    <div class="max-w-[1600px] mx-auto grid grid-cols-1 xl:grid-cols-12 gap-4">
+
+      <!-- 1. 観察者の位置調整 (4 cols) -->
+      <div class="xl:col-span-4 bg-slate-900/60 rounded-xl p-3 border border-slate-700/80 flex flex-col justify-between gap-2.5">
+        <div class="flex items-center justify-between">
+          <h2 class="text-xs font-bold uppercase tracking-wider text-sky-300 flex items-center gap-1.5">
+            <span class="w-2 h-2 rounded-full bg-sky-400"></span>
+            現在の観察者（黄色フィギュア）の位置
+          </h2>
+          <button id="btn-add-plot" class="px-3 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold shadow transition active:scale-95">
+            ＋ 現在の点をプロットに追加
+          </button>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span class="text-slate-300">緯度 (φ)</span>
+              <span id="val-lat" class="font-mono font-bold text-white">北緯 35°</span>
+            </div>
+            <input type="range" id="slider-lat" min="-80" max="80" value="35" step="1" class="w-full">
+          </div>
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span class="text-slate-300">経度 (λ)</span>
+              <span id="val-lon" class="font-mono font-bold text-white">0°</span>
+            </div>
+            <input type="range" id="slider-lon" min="0" max="360" value="0" step="1" class="w-full">
+          </div>
+        </div>
+
+        <!-- プリセット配置ボタン -->
+        <div class="flex flex-wrap gap-1.5 pt-0.5">
+          <span class="text-[11px] text-slate-400 self-center mr-1">移動:</span>
+          <button data-lat="35" data-lon="0" class="loc-preset-btn px-2.5 py-1 rounded bg-slate-700 hover:bg-slate-600 text-[11px] text-slate-100 transition">日本 (北緯35°)</button>
+          <button data-lat="0" data-lon="0" class="loc-preset-btn px-2.5 py-1 rounded bg-slate-700 hover:bg-slate-600 text-[11px] text-slate-100 transition">赤道 (0°)</button>
+          <button data-lat="75" data-lon="0" class="loc-preset-btn px-2.5 py-1 rounded bg-slate-700 hover:bg-slate-600 text-[11px] text-slate-100 transition">北極付近 (北緯75°)</button>
+          <button data-lat="-35" data-lon="0" class="loc-preset-btn px-2.5 py-1 rounded bg-slate-700 hover:bg-slate-600 text-[11px] text-slate-100 transition">南半球 (南緯35°)</button>
+        </div>
+      </div>
+
+      <!-- 2. 自転コントロール (3 cols) -->
+      <div class="xl:col-span-3 bg-slate-900/60 rounded-xl p-3 border border-slate-700/80 flex flex-col justify-between gap-2.5">
+        <h2 class="text-xs font-bold uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
+          <span class="w-2 h-2 rounded-full bg-amber-400"></span>
+          自転の操作（1時間 = 15°）
+        </h2>
+
+        <div class="flex items-center gap-2">
+          <button id="btn-step-minus" class="flex-1 py-2 rounded-lg bg-slate-700 hover:bg-slate-600 text-xs font-bold transition active:scale-95">
+            -1時間 (-15°)
+          </button>
+          <button id="btn-step-plus" class="flex-1 py-2 rounded-lg bg-slate-700 hover:bg-slate-600 text-xs font-bold transition active:scale-95">
+            +1時間 (+15°)
+          </button>
+        </div>
+
+        <div>
+          <div class="flex justify-between text-xs mb-1">
+            <span class="text-slate-300">自転スピード</span>
+            <span id="val-speed" class="font-mono text-slate-200">1.0x</span>
+          </div>
+          <input type="range" id="slider-speed" min="0.2" max="4.0" value="1.0" step="0.2" class="w-full">
+        </div>
+
+        <!-- 太陽光の向き選択（太陽光ON時に活用） -->
+        <div class="flex items-center justify-between text-[11px] text-slate-300 pt-0.5">
+          <span>太陽光の方向:</span>
+          <div class="flex gap-1">
+            <button id="btn-sun-left" class="px-2 py-0.5 rounded bg-amber-500/20 border border-amber-400 text-amber-200">左から</button>
+            <button id="btn-sun-right" class="px-2 py-0.5 rounded bg-slate-700 border border-slate-600 text-slate-300">右から</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3. プロット一覧 (5 cols) -->
+      <div class="xl:col-span-5 bg-slate-900/60 rounded-xl p-3 border border-slate-700/80 flex flex-col gap-2">
+        <div class="flex items-center justify-between">
+          <h2 class="text-xs font-bold uppercase tracking-wider text-emerald-300 flex items-center gap-1.5">
+            <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+            プロットした地点（<span id="plot-count">0</span>件）
+          </h2>
+          <button id="btn-clear-plots" class="px-2.5 py-1 rounded bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/50 text-rose-300 text-[11px] font-medium transition">
+            すべてクリア
+          </button>
+        </div>
+
+        <div id="plot-list" class="flex flex-wrap gap-2 max-h-[82px] overflow-y-auto custom-scrollbar pr-1">
+          <p class="text-xs text-slate-400 py-2">「＋ 現在の点をプロットに追加」ボタンで、複数の地点を地球上に固定して方位を比較できます。</p>
+        </div>
+      </div>
+
+    </div>
+  </footer>
+
+  <!-- トースト通知用 -->
+  <div id="toast" class="fixed bottom-24 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-slate-800 border border-sky-400/50 text-sky-100 text-xs font-medium shadow-xl opacity-0 pointer-events-none transition-opacity duration-300"></div>
+
+  <script>
+    // =========================================================================
+    // 状態管理 (State)
+    // =========================================================================
+    const state = {
+      radius: 2.0,               // 地球の半径
+      lat: 35,                   // 現在の観察者の緯度 (-80 ~ 80)
+      lon: 0,                    // 現在の観察者の経度 (0 ~ 360)
+      rotationAngle: 0,          // 地球全体の自転角 (度)
+      isPlaying: false,          // 自動自転中か
+      speed: 1.0,                // 自転スピード倍率
+      showSunlight: false,       // 太陽光（昼/夜）のON/OFF
+      sunDirection: -1,          // -1: 左から, 1: 右から
+      showRotationGuide: true,   // 2D平面図の反時計回り矢印のON/OFF
+      plots: [],                 // 固定プロット地点 [{id, label, lat, lon, group3D}]
+      nextLabelIndex: 0          // A, B, C... のインデックス
+    };
+
+    const LABELS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+
+    // 色定義
+    const COLORS = {
+      N: { hex: 0xef4444, css: '#ef4444', label: 'N' }, // 赤
+      S: { hex: 0x3b82f6, css: '#3b82f6', label: 'S' }, // 青
+      E: { hex: 0x10b981, css: '#10b981', label: 'E' }, // 緑
+      W: { hex: 0xf59e0b, css: '#f59e0b', label: 'W' }  // 黄/オレンジ
+    };
+
+    // トースト表示（alertの代替）
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('opacity-0');
+      el.classList.add('opacity-100');
+      clearTimeout(el._timer);
+      el._timer = setTimeout(() => {
+        el.classList.remove('opacity-100');
+        el.classList.add('opacity-0');
+      }, 2200);
+    }
+
+    // =========================================================================
+    // 数学・座標計算（指定された右手系定義）
+    // x = R * cos(φ) * cos(λ)
+    // y = R * sin(φ)
+    // z = -R * cos(φ) * sin(λ)
+    // 東 (E) = (-sin(λ), 0, -cos(λ))
+    // 北 (N) = (-sin(φ)*cos(λ), cos(φ), sin(φ)*sin(λ))
+    // =========================================================================
+    function getGeoVectors(latDeg, lonDeg, R) {
+      const phi = THREE.MathUtils.degToRad(latDeg);
+      const lam = THREE.MathUtils.degToRad(lonDeg);
+
+      const cosPhi = Math.cos(phi);
+      const sinPhi = Math.sin(phi);
+      const cosLam = Math.cos(lam);
+      const sinLam = Math.sin(lam);
+
+      // 球面上の位置 P
+      const pos = new THREE.Vector3(
+        R * cosPhi * cosLam,
+        R * sinPhi,
+        -R * cosPhi * sinLam
+      );
+
+      // 法線（上方向：天頂）
+      const up = pos.clone().normalize();
+
+      // 東 (E)：反時計回りの接線ベクトル
+      const east = new THREE.Vector3(-sinLam, 0, -cosLam).normalize();
+
+      // 北 (N)：北極に向かう子午線の接線ベクトル
+      const north = new THREE.Vector3(
+        -sinPhi * cosLam,
+        cosPhi,
+        sinPhi * sinLam
+      ).normalize();
+
+      // 西 (W) = -E, 南 (S) = -N
+      const west = east.clone().negate();
+      const south = north.clone().negate();
+
+      return { pos, up, north, south, east, west };
+    }
+
+    // =========================================================================
+    // Three.js 3Dシーンの初期化
+    // =========================================================================
+    let scene, camera, renderer, controls;
+    let earthGroup;           // 地球・グリッド・地軸・観察者・プロットをまとめる回転グループ
+    let earthMesh;            // 地球本体
+    let ambientLight, sunLight, hemiLight;
+    let activeObserverGroup;  // 現在操作中の観察者モデル
+    let sunArrowHelper;       // 太陽光の向きを示すアイコン・矢印
+
+    // ドラッグ操作（Raycaster）用変数
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    let isDraggingPin = false;
+    let draggingTarget = null; // { type: 'active' | 'plot', plot?: object, group: THREE.Group }
+    let hoveredPinGroup = null;
+    const draggableHitboxes = []; // 当たり判定用Meshの配列
+
+    const threeContainer = document.getElementById('three-container');
+
+    function init3D() {
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x020617);
+
+      // 星空の背景
+      createStarfield();
+
+      // カメラ
+      const w = threeContainer.clientWidth || 600;
+      const h = threeContainer.clientHeight || 400;
+      camera = new THREE.PerspectiveCamera(42, w / h, 0.1, 100);
+      setCameraPreset('oblique', false);
+
+      // レンダラー
+      renderer = new THREE.WebGLRenderer({ antialias: true });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.setSize(w, h);
+      threeContainer.appendChild(renderer.domElement);
+
+      // OrbitControls
+      controls = new THREE.OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.08;
+      controls.minDistance = 3.2;
+      controls.maxDistance = 14;
+      controls.enablePan = false;
+
+      // ライティング
+      ambientLight = new THREE.AmbientLight(0xffffff, 0.75);
+      scene.add(ambientLight);
+
+      hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x1e293b, 0.4);
+      scene.add(hemiLight);
+
+      sunLight = new THREE.DirectionalLight(0xfffbeb, 0.0);
+      sunLight.position.set(-10, 0, 0);
+      scene.add(sunLight);
+
+      // 太陽光の方向ガイド（3D上）
+      sunArrowHelper = createSunIndicator();
+      sunArrowHelper.visible = false;
+      scene.add(sunArrowHelper);
+
+      // 地球グループ（Y軸周りに自転）
+      earthGroup = new THREE.Group();
+      scene.add(earthGroup);
+
+      // 地球本体 + 緯線経線 + 地軸
+      buildEarth();
+
+      // 現在操作中の観察者モデル
+      activeObserverGroup = createObserverModel(true, "");
+      activeObserverGroup.userData = { type: 'active' };
+      earthGroup.add(activeObserverGroup);
+      updateActiveObserver3D();
+
+      // 3Dピンの直接ドラッグ操作イベントを登録
+      initPinDragEvents();
+
+      // リサイズ監視
+      window.addEventListener('resize', onResize);
+    }
+
+    // 星空の作成
+    function createStarfield() {
+      const geo = new THREE.BufferGeometry();
+      const count = 800;
+      const positions = new Float32Array(count * 3);
+      for (let i = 0; i < count; i++) {
+        const r = 18 + Math.random() * 25;
+        const theta = Math.random() * Math.PI * 2;
+        const phi = Math.acos(2 * Math.random() - 1);
+        positions[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+        positions[i * 3 + 1] = r * Math.cos(phi);
+        positions[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
+      }
+      geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      const mat = new THREE.PointsMaterial({ color: 0xe2e8f0, size: 0.08, transparent: true, opacity: 0.65 });
+      scene.add(new THREE.Points(geo, mat));
+    }
+
+    // 地球モデルの構築
+    function buildEarth() {
+      const R = state.radius;
+
+      // 地球の球体（見やすい落ち着いたブルー）
+      const sphereGeo = new THREE.SphereGeometry(R, 48, 36);
+      const sphereMat = new THREE.MeshStandardMaterial({
+        color: 0x1d4ed8,
+        roughness: 0.65,
+        metalness: 0.05,
+        transparent: true,
+        opacity: 0.88
+      });
+      earthMesh = new THREE.Mesh(sphereGeo, sphereMat);
+      earthGroup.add(earthMesh);
+
+      // 緯線（15°または30°間隔）
+      const latLines = [-60, -30, 0, 30, 60];
+      latLines.forEach(lat => {
+        const phi = THREE.MathUtils.degToRad(lat);
+        const r = R * Math.cos(phi) + 0.008;
+        const y = R * Math.sin(phi);
+        const curve = new THREE.EllipseCurve(0, 0, r, r, 0, Math.PI * 2, false, 0);
+        const points = curve.getPoints(64).map(p => new THREE.Vector3(p.x, y, p.y));
+        const geo = new THREE.BufferGeometry().setFromPoints(points);
+        const isEquator = lat === 0;
+        const mat = new THREE.LineBasicMaterial({
+          color: isEquator ? 0xf87171 : 0x93c5fd,
+          transparent: true,
+          opacity: isEquator ? 0.95 : 0.45
+        });
+        const line = new THREE.Line(geo, mat);
+        earthGroup.add(line);
+      });
+
+      // 経線（30°間隔）
+      for (let lon = 0; lon < 180; lon += 30) {
+        const lam = THREE.MathUtils.degToRad(lon);
+        const points = [];
+        for (let a = 0; a <= 64; a++) {
+          const theta = (a / 64) * Math.PI * 2;
+          const x = (R + 0.008) * Math.cos(theta) * Math.cos(lam);
+          const y = (R + 0.008) * Math.sin(theta);
+          const z = -(R + 0.008) * Math.cos(theta) * Math.sin(lam);
+          points.push(new THREE.Vector3(x, y, z));
+        }
+        const geo = new THREE.BufferGeometry().setFromPoints(points);
+        const isPrime = lon === 0;
+        const mat = new THREE.LineBasicMaterial({
+          color: isPrime ? 0xfde047 : 0x93c5fd,
+          transparent: true,
+          opacity: isPrime ? 0.75 : 0.35
+        });
+        earthGroup.add(new THREE.Line(geo, mat));
+      }
+
+      // 地軸（北極と南極を貫く棒）
+      const axisGeo = new THREE.CylinderGeometry(0.032, 0.032, R * 2.9, 12);
+      const axisMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.4 });
+      const axisMesh = new THREE.Mesh(axisGeo, axisMat);
+      earthGroup.add(axisMesh);
+
+      // 北極ポール（赤色キャップ）
+      const northCapGeo = new THREE.CylinderGeometry(0.065, 0.045, 0.35, 16);
+      const northCapMat = new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.3 });
+      const northCap = new THREE.Mesh(northCapGeo, northCapMat);
+      northCap.position.y = R + 0.85;
+      earthGroup.add(northCap);
+
+      // 北極ラベル Sprite
+      const npSprite = createTextSprite("北極 (N)", "#fca5a5", "rgba(15,23,42,0.85)", 0.55);
+      npSprite.position.set(0, R + 1.25, 0);
+      earthGroup.add(npSprite);
+
+      // 南極ラベル Sprite
+      const spSprite = createTextSprite("南極 (S)", "#93c5fd", "rgba(15,23,42,0.85)", 0.48);
+      spSprite.position.set(0, -R - 1.15, 0);
+      earthGroup.add(spSprite);
+
+      // 赤道ラベル Sprite
+      const eqSprite = createTextSprite("赤道", "#fca5a5", "rgba(15,23,42,0.7)", 0.38);
+      eqSprite.position.set(R + 0.38, 0.12, 0);
+      earthGroup.add(eqSprite);
+    }
+
+    // 太陽光インジケーター（3D）
+    function createSunIndicator() {
+      const g = new THREE.Group();
+      const sunGeo = new THREE.SphereGeometry(0.32, 16, 16);
+      const sunMat = new THREE.MeshBasicMaterial({ color: 0xfde047 });
+      const sunBall = new THREE.Mesh(sunGeo, sunMat);
+      sunBall.position.set(0, 0, 0);
+      g.add(sunBall);
+
+      const label = createTextSprite("太陽光", "#fef08a", "rgba(15,23,42,0.85)", 0.55);
+      label.position.set(0, 0.55, 0);
+      g.add(label);
+
+      g.position.set(-4.2, 0, 0);
+      return g;
+    }
+
+    // CanvasTextureで常に正面を向く文字Spriteを作成
+    function createTextSprite(text, textColor, bgColor, scaleHeight = 0.32) {
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d');
+      const fontSize = 48;
+      ctx.font = `bold ${fontSize}px "Noto Sans JP", sans-serif`;
+      const textWidth = ctx.measureText(text).width;
+      const padX = 20;
+      const padY = 12;
+      canvas.width = textWidth + padX * 2;
+      canvas.height = fontSize + padY * 2;
+
+      // 背景角丸
+      ctx.fillStyle = bgColor;
+      const r = 14;
+      ctx.beginPath();
+      ctx.moveTo(r, 0);
+      ctx.lineTo(canvas.width - r, 0);
+      ctx.quadraticCurveTo(canvas.width, 0, canvas.width, r);
+      ctx.lineTo(canvas.width, canvas.height - r);
+      ctx.quadraticCurveTo(canvas.width, canvas.height, canvas.width - r, canvas.height);
+      ctx.lineTo(r, canvas.height);
+      ctx.quadraticCurveTo(0, canvas.height, 0, canvas.height - r);
+      ctx.lineTo(0, r);
+      ctx.quadraticCurveTo(0, 0, r, 0);
+      ctx.closePath();
+      ctx.fill();
+
+      // 文字
+      ctx.font = `bold ${fontSize}px "Noto Sans JP", sans-serif`;
+      ctx.fillStyle = textColor;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, canvas.width / 2, canvas.height / 2 + 2);
+
+      const texture = new THREE.CanvasTexture(canvas);
+      texture.minFilter = THREE.LinearFilter;
+      const mat = new THREE.SpriteMaterial({ map: texture, depthTest: false, transparent: true });
+      const sprite = new THREE.Sprite(mat);
+      const aspect = canvas.width / canvas.height;
+      sprite.scale.set(scaleHeight * aspect, scaleHeight, 1);
+      sprite.renderOrder = 999;
+      return sprite;
+    }
+
+    // 観察者（シンプルなフィギュア形状）と4方位矢印のグループを作成
+    function createObserverModel(isActive, labelText) {
+      const group = new THREE.Group();
+
+      // 足元の台座ディスク
+      const baseGeo = new THREE.CylinderGeometry(0.11, 0.11, 0.025, 16);
+      const baseMat = new THREE.MeshStandardMaterial({
+        color: isActive ? 0xfacc15 : 0x38bdf8,
+        emissive: isActive ? 0x854d0e : 0x0c4a6e,
+        emissiveIntensity: 0.35
+      });
+      const base = new THREE.Mesh(baseGeo, baseMat);
+      base.position.y = 0.012;
+      group.add(base);
+
+      // 胴体（カプセル風円柱）
+      const bodyMat = new THREE.MeshStandardMaterial({
+        color: isActive ? 0xfde047 : 0x7dd3fc,
+        roughness: 0.4
+      });
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.045, 0.24, 12), bodyMat);
+      body.position.y = 0.14;
+      group.add(body);
+
+      // 頭
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.065, 12, 12), bodyMat);
+      head.position.y = 0.31;
+      group.add(head);
+
+      // タッチ・マウスで掴みやすくするための見えないヒットボックス（当たり判定用の球体）
+      const hitRadius = isActive ? 0.32 : 0.28;
+      const hitGeo = new THREE.SphereGeometry(hitRadius, 12, 12);
+      const hitMat = new THREE.MeshBasicMaterial({
+        transparent: true,
+        opacity: 0,
+        depthWrite: false
+      });
+      const hitBox = new THREE.Mesh(hitGeo, hitMat);
+      hitBox.position.y = 0.18;
+      hitBox.userData = { isHitbox: true, observerGroup: group };
+      group.add(hitBox);
+      draggableHitboxes.push(hitBox);
+
+      // ラベル（プロット点のみ）
+      if (!isActive && labelText) {
+        const lbl = createTextSprite(labelText, "#ffffff", "#0284c7", 0.24);
+        lbl.position.set(0, 0.56, 0);
+        group.add(lbl);
+      }
+
+      // 4方位矢印コンテナ（地球のワールド/親座標ベクトルをそのまま適用するため別管理）
+      const arrowsContainer = new THREE.Group();
+      arrowsContainer.name = 'arrows';
+      group.add(arrowsContainer);
+
+      const arrowLen = isActive ? 0.65 : 0.48;
+      const headLen = arrowLen * 0.26;
+      const headWid = arrowLen * 0.16;
+
+      // 各方向のArrowHelperと文字Sprite
+      ['N', 'S', 'E', 'W'].forEach(dir => {
+        const colorInfo = COLORS[dir];
+        const arrow = new THREE.ArrowHelper(
+          new THREE.Vector3(0, 0, 1),
+          new THREE.Vector3(0, 0.02, 0),
+          arrowLen,
+          colorInfo.hex,
+          headLen,
+          headWid
+        );
+        arrow.name = `arrow_${dir}`;
+        arrowsContainer.add(arrow);
+
+        const lbl = createTextSprite(dir, "#ffffff", colorInfo.css, isActive ? 0.22 : 0.17);
+        lbl.name = `label_${dir}`;
+        arrowsContainer.add(lbl);
+      });
+
+      return group;
+    }
+
+    // 指定した観察者グループを緯度・経度に基づいて配置し、矢印の向きを正確に合わせる
+    function placeObserverGroup3D(group, latDeg, lonDeg, isActive) {
+      const { pos, up, north, south, east, west } = getGeoVectors(latDeg, lonDeg, state.radius);
+
+      // 観察者本体の位置
+      group.position.copy(pos);
+
+      // 観察者の「頭の上（ローカル+Y）」を地球の法線(up)に合わせる
+      const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), up);
+      group.quaternion.copy(q);
+
+      // 矢印コンテナは親のクォータニオン回転を打ち消してから、
+      // 正確な地球座標系（ローカルearthGroup）の方位ベクトルをセットする
+      const invQ = q.clone().invert();
+      const arrowsContainer = group.getObjectByName('arrows');
+      const arrowLen = isActive ? 0.65 : 0.48;
+      const labelDist = arrowLen + (isActive ? 0.16 : 0.13);
+
+      const dirMap = { N: north, S: south, E: east, W: west };
+      ['N', 'S', 'E', 'W'].forEach(key => {
+        const worldDir = dirMap[key].clone().applyQuaternion(invQ).normalize();
+        const arrow = arrowsContainer.getObjectByName(`arrow_${key}`);
+        if (arrow) {
+          arrow.setDirection(worldDir);
+        }
+        const lbl = arrowsContainer.getObjectByName(`label_${key}`);
+        if (lbl) {
+          lbl.position.copy(worldDir.clone().multiplyScalar(labelDist)).add(new THREE.Vector3(0, 0.03, 0));
+        }
+      });
+    }
+
+    function updateActiveObserver3D() {
+      placeObserverGroup3D(activeObserverGroup, state.lat, state.lon, true);
+    }
+
+    // 太陽光の状態更新
+    function updateSunlight() {
+      if (state.showSunlight) {
+        ambientLight.intensity = 0.22;
+        hemiLight.intensity = 0.15;
+        sunLight.intensity = 1.65;
+        sunLight.position.set(state.sunDirection * 12, 0, 0);
+        sunArrowHelper.visible = true;
+        sunArrowHelper.position.set(state.sunDirection * 4.2, 0, 0);
+      } else {
+        ambientLight.intensity = 0.78;
+        hemiLight.intensity = 0.45;
+        sunLight.intensity = 0.0;
+        sunArrowHelper.visible = false;
+      }
+    }
+
+    // カメラ視点プリセット
+    function setCameraPreset(preset, updateButtons = true) {
+      if (preset === 'oblique') {
+        camera.position.set(3.8, 3.6, 5.2);
+      } else if (preset === 'north') {
+        // 北極真上：+Yから見下ろし、+Zが画面下になるよう調整（2D平面図と一致）
+        camera.position.set(0, 7.6, 0.01);
+      } else if (preset === 'equator') {
+        camera.position.set(0, 0.3, 6.8);
+      }
+      if (controls) {
+        controls.target.set(0, 0, 0);
+        controls.update();
+      }
+      if (updateButtons) {
+        document.querySelectorAll('.cam-preset-btn').forEach(btn => {
+          if (btn.dataset.presetCam === preset) {
+            btn.className = "cam-preset-btn px-2.5 py-1.5 rounded-md text-xs font-medium bg-slate-700 text-white transition";
+          } else {
+            btn.className = "cam-preset-btn px-2.5 py-1.5 rounded-md text-xs font-medium text-slate-300 hover:text-white transition";
+          }
+        });
+      }
+    }
+
+    // リサイズ処理
+    function onResize() {
+      const w = threeContainer.clientWidth;
+      const h = threeContainer.clientHeight;
+      if (w > 0 && h > 0) {
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+        renderer.setSize(w, h);
+      }
+      resize2D();
+    }
+
+    // =========================================================================
+    // 3Dピンの直接ドラッグ操作 (Raycaster + Pointer Events)
+    // =========================================================================
+    function updatePointerNDC(event) {
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+    }
+
+    // ワールド座標から earthGroup のローカル座標へ逆変換し、緯度・経度(-80~80, 0~360)を算出
+    function worldPointToLatLon(worldPoint) {
+      const localPoint = earthGroup.worldToLocal(worldPoint.clone());
+      const r = localPoint.length();
+      if (r === 0) return { lat: 0, lon: 0 };
+
+      // y = R * sin(φ)
+      const sinPhi = THREE.MathUtils.clamp(localPoint.y / r, -1, 1);
+      let lat = THREE.MathUtils.radToDeg(Math.asin(sinPhi));
+      // 極付近の特異点を防ぐため -80°〜80° にクランプ
+      lat = Math.round(THREE.MathUtils.clamp(lat, -80, 80));
+
+      // x = R * cos(φ) * cos(λ), z = -R * cos(φ) * sin(λ)
+      let lon = THREE.MathUtils.radToDeg(Math.atan2(-localPoint.z, localPoint.x));
+      if (lon < 0) lon += 360;
+      lon = Math.round(lon) % 360;
+
+      return { lat, lon };
+    }
+
+    function initPinDragEvents() {
+      const dom = renderer.domElement;
+
+      // 地球儀上の任意の場所をダブルクリックで新しいプロットピンを追加
+      dom.addEventListener('dblclick', (e) => {
+        updatePointerNDC(e);
+        raycaster.setFromCamera(pointer, camera);
+        const hits = raycaster.intersectObject(earthMesh, false);
+        if (hits.length > 0) {
+          const { lat, lon } = worldPointToLatLon(hits[0].point);
+          addPlotAt(lat, lon);
+        }
+      });
+
+      dom.addEventListener('pointerdown', (e) => {
+        updatePointerNDC(e);
+        raycaster.setFromCamera(pointer, camera);
+
+        const hits = raycaster.intersectObjects(draggableHitboxes, false);
+        if (hits.length > 0) {
+          const hitGroup = hits[0].object.userData.observerGroup;
+          if (!hitGroup) return;
+
+          isDraggingPin = true;
+          controls.enabled = false; // カメラ回転を一時無効化
+          dom.style.cursor = 'grabbing';
+          threeContainer.style.cursor = 'grabbing';
+
+          if (hitGroup.userData.type === 'active') {
+            draggingTarget = { type: 'active', group: hitGroup };
+          } else if (hitGroup.userData.type === 'plot') {
+            const plotObj = state.plots.find(p => p.id === hitGroup.userData.plotId);
+            if (plotObj) {
+              draggingTarget = { type: 'plot', plot: plotObj, group: hitGroup };
+            }
+          }
+
+          if (dom.setPointerCapture) {
+            try { dom.setPointerCapture(e.pointerId); } catch (_) {}
+          }
+          e.stopPropagation();
+        }
+      });
+
+      dom.addEventListener('pointermove', (e) => {
+        updatePointerNDC(e);
+        raycaster.setFromCamera(pointer, camera);
+
+        if (isDraggingPin && draggingTarget) {
+          // 地球本体との交点を取得
+          const hits = raycaster.intersectObject(earthMesh, false);
+          if (hits.length > 0) {
+            const { lat, lon } = worldPointToLatLon(hits[0].point);
+
+            if (draggingTarget.type === 'active') {
+              if (state.lat !== lat || state.lon !== lon) {
+                state.lat = lat;
+                state.lon = lon;
+                // スライダーと数値表示をリアルタイム更新
+                document.getElementById('slider-lat').value = lat;
+                document.getElementById('slider-lon').value = lon;
+                document.getElementById('val-lat').textContent = formatLat(lat);
+                document.getElementById('val-lon').textContent = `${lon}°`;
+                updateActiveObserver3D();
+                draw2D();
+              }
+            } else if (draggingTarget.type === 'plot' && draggingTarget.plot) {
+              const p = draggingTarget.plot;
+              if (p.lat !== lat || p.lon !== lon) {
+                p.lat = lat;
+                p.lon = lon;
+                placeObserverGroup3D(p.group3D, p.lat, p.lon, false);
+                renderPlotList();
+                draw2D();
+              }
+            }
+          }
+          return;
+        }
+
+        // ホバー時のカーソルフィードバック
+        const hoverHits = raycaster.intersectObjects(draggableHitboxes, false);
+        if (hoverHits.length > 0) {
+          dom.style.cursor = 'grab';
+          threeContainer.style.cursor = 'grab';
+          hoveredPinGroup = hoverHits[0].object.userData.observerGroup;
+        } else {
+          dom.style.cursor = '';
+          threeContainer.style.cursor = '';
+          hoveredPinGroup = null;
+        }
+      });
+
+      const endDrag = (e) => {
+        if (!isDraggingPin) return;
+        isDraggingPin = false;
+        draggingTarget = null;
+        controls.enabled = true; // カメラ回転を再開
+        dom.style.cursor = hoveredPinGroup ? 'grab' : '';
+        threeContainer.style.cursor = hoveredPinGroup ? 'grab' : '';
+        if (e && dom.releasePointerCapture) {
+          try { dom.releasePointerCapture(e.pointerId); } catch (_) {}
+        }
+      };
+
+      dom.addEventListener('pointerup', endDrag);
+      dom.addEventListener('pointercancel', endDrag);
+    }
+
+    // =========================================================================
+    // 2D平面図（北極真上からの正射影）の描画
+    // =========================================================================
+    const canvas2D = document.getElementById('canvas-2d');
+    const ctx2D = canvas2D.getContext('2d');
+
+    function resize2D() {
+      const parent = canvas2D.parentElement;
+      const w = parent.clientWidth;
+      const h = parent.clientHeight;
+      if (w <= 0 || h <= 0) return;
+
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas2D.width = w * dpr;
+      canvas2D.height = h * dpr;
+      ctx2D.setTransform(dpr, 0, 0, dpr, 0, 0);
+      draw2D();
+    }
+
+    // Three.jsのearthGroupのY軸回転と一致させる2D座標回転
+    function rotateY2D(x, z, rotRad) {
+      const cos = Math.cos(rotRad);
+      const sin = Math.sin(rotRad);
+      return {
+        x: x * cos + z * sin,
+        z: -x * sin + z * cos
+      };
+    }
+
+    function draw2D() {
+      const parent = canvas2D.parentElement;
+      const w = parent.clientWidth;
+      const h = parent.clientHeight;
+      if (w <= 0 || h <= 0) return;
+
+      ctx2D.clearRect(0, 0, w, h);
+
+      const cx = w / 2;
+      const cy = h / 2;
+      const R_px = Math.min(w, h) * 0.36;
+      const rotRad = THREE.MathUtils.degToRad(state.rotationAngle);
+
+      // 背景の地球円盤
+      ctx2D.beginPath();
+      ctx2D.arc(cx, cy, R_px, 0, Math.PI * 2);
+      ctx2D.fillStyle = '#1e3a8a';
+      ctx2D.fill();
+      ctx2D.strokeStyle = '#60a5fa';
+      ctx2D.lineWidth = 2;
+      ctx2D.stroke();
+
+      // 太陽光（昼/夜）のシェード
+      if (state.showSunlight) {
+        ctx2D.save();
+        ctx2D.beginPath();
+        ctx2D.arc(cx, cy, R_px, 0, Math.PI * 2);
+        ctx2D.clip();
+        ctx2D.fillStyle = 'rgba(2, 6, 23, 0.62)';
+        if (state.sunDirection < 0) {
+          ctx2D.fillRect(cx, cy - R_px, R_px, R_px * 2);
+        } else {
+          ctx2D.fillRect(cx - R_px, cy - R_px, R_px, R_px * 2);
+        }
+        ctx2D.restore();
+
+        // 太陽光テキスト
+        ctx2D.font = 'bold 11px "Noto Sans JP", sans-serif';
+        ctx2D.fillStyle = '#fef08a';
+        ctx2D.textAlign = 'center';
+        const sunX = state.sunDirection < 0 ? cx - R_px - 36 : cx + R_px + 36;
+        ctx2D.fillText('☀ 太陽光', sunX, cy);
+      }
+
+      // 緯線（北緯60°, 30°, 赤道0°）
+      [60, 30, 0].forEach(lat => {
+        const r = R_px * Math.cos(THREE.MathUtils.degToRad(lat));
+        ctx2D.beginPath();
+        ctx2D.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx2D.strokeStyle = lat === 0 ? 'rgba(248, 113, 113, 0.85)' : 'rgba(147, 197, 253, 0.35)';
+        ctx2D.lineWidth = lat === 0 ? 1.8 : 1;
+        ctx2D.stroke();
+      });
+
+      // 経線（30°間隔）
+      for (let lon = 0; lon < 360; lon += 30) {
+        const lam = THREE.MathUtils.degToRad(lon);
+        const rx = Math.cos(lam);
+        const rz = -Math.sin(lam);
+        const p = rotateY2D(rx, rz, rotRad);
+
+        ctx2D.beginPath();
+        ctx2D.moveTo(cx, cy);
+        ctx2D.lineTo(cx + p.x * R_px, cy + p.z * R_px);
+        ctx2D.strokeStyle = lon === 0 ? 'rgba(253, 224, 71, 0.7)' : 'rgba(147, 197, 253, 0.25)';
+        ctx2D.lineWidth = lon === 0 ? 1.8 : 1;
+        ctx2D.stroke();
+      }
+
+      // 自転の向きガイド（反時計回りの弧と矢印）
+      if (state.showRotationGuide) {
+        ctx2D.save();
+        const guideR = R_px + 18;
+        const startA = -Math.PI * 0.15;
+        const endA = -Math.PI * 0.75;
+        ctx2D.beginPath();
+        ctx2D.arc(cx, cy, guideR, startA, endA, true);
+        ctx2D.strokeStyle = '#38bdf8';
+        ctx2D.lineWidth = 2;
+        ctx2D.stroke();
+
+        // 矢印の先端（反時計回り）
+        const tipX = cx + Math.cos(endA) * guideR;
+        const tipY = cy + Math.sin(endA) * guideR;
+        ctx2D.fillStyle = '#38bdf8';
+        ctx2D.beginPath();
+        ctx2D.moveTo(tipX, tipY);
+        ctx2D.lineTo(tipX + 9, tipY - 3);
+        ctx2D.lineTo(tipX + 2, tipY + 9);
+        ctx2D.closePath();
+        ctx2D.fill();
+
+        ctx2D.font = 'bold 11px "Noto Sans JP", sans-serif';
+        ctx2D.fillStyle = '#7dd3fc';
+        ctx2D.textAlign = 'center';
+        ctx2D.fillText('自転の向き（反時計回り）', cx, cy - guideR - 10);
+        ctx2D.restore();
+      }
+
+      // 北極点（中心 N）
+      ctx2D.beginPath();
+      ctx2D.arc(cx, cy, 5, 0, Math.PI * 2);
+      ctx2D.fillStyle = '#ef4444';
+      ctx2D.fill();
+      ctx2D.strokeStyle = '#ffffff';
+      ctx2D.lineWidth = 1.5;
+      ctx2D.stroke();
+      ctx2D.font = 'bold 11px "Noto Sans JP", sans-serif';
+      ctx2D.fillStyle = '#fca5a5';
+      ctx2D.textAlign = 'center';
+      ctx2D.fillText('北極(N)', cx, cy + 17);
+
+      // 固定プロット地点の描画
+      state.plots.forEach(plot => {
+        drawObserver2D(cx, cy, R_px, rotRad, plot.lat, plot.lon, false, plot.label);
+      });
+
+      // 現在操作中の観察者の描画（最前面）
+      drawObserver2D(cx, cy, R_px, rotRad, state.lat, state.lon, true, '');
+    }
+
+    function drawObserver2D(cx, cy, R_px, rotRad, latDeg, lonDeg, isActive, labelText) {
+      const { pos, north, south, east, west } = getGeoVectors(latDeg, lonDeg, 1.0);
+      const rPos = rotateY2D(pos.x, pos.z, rotRad);
+      const px = cx + rPos.x * R_px;
+      const py = cy + rPos.z * R_px;
+
+      const arrowScale = R_px * (isActive ? 0.30 : 0.23);
+
+      // 各方位ベクトルの(x, z)成分を2Dに投影して描画
+      const dirs = [
+        { key: 'N', vec: north, color: COLORS.N.css },
+        { key: 'S', vec: south, color: COLORS.S.css },
+        { key: 'E', vec: east, color: COLORS.E.css },
+        { key: 'W', vec: west, color: COLORS.W.css }
+      ];
+
+      // 北極（中心）へ向かう単位ベクトル（赤道付近でN/Sの投影が0になるのを防ぐための補助）
+      const distFromCenter = Math.hypot(px - cx, py - cy);
+      const toPoleX = distFromCenter > 1 ? (cx - px) / distFromCenter : 0;
+      const toPoleY = distFromCenter > 1 ? (cy - py) / distFromCenter : -1;
+      const minNSLen = isActive ? 26 : 20;
+
+      dirs.forEach(d => {
+        const rv = rotateY2D(d.vec.x, d.vec.z, rotRad);
+        let dx = rv.x * arrowScale;
+        let dy = rv.z * arrowScale;
+        let len = Math.hypot(dx, dy);
+
+        // 赤道付近などでN/Sの投影長さが極端に短い場合、北極方向(N)およびその反対(S)に最小長で表示
+        if ((d.key === 'N' || d.key === 'S') && len < minNSLen) {
+          const sign = d.key === 'N' ? 1 : -1;
+          dx = toPoleX * minNSLen * sign;
+          dy = toPoleY * minNSLen * sign;
+          len = minNSLen;
+        }
+
+        const ex = px + dx;
+        const ey = py + dy;
+
+        if (len > 3) {
+          // 矢印の軸
+          ctx2D.beginPath();
+          ctx2D.moveTo(px, py);
+          ctx2D.lineTo(ex, ey);
+          ctx2D.strokeStyle = d.color;
+          ctx2D.lineWidth = isActive ? 3 : 2.2;
+          ctx2D.stroke();
+
+          // 矢印の頭
+          const angle = Math.atan2(ey - py, ex - px);
+          const headSize = isActive ? 7 : 5.5;
+          ctx2D.fillStyle = d.color;
+          ctx2D.beginPath();
+          ctx2D.moveTo(ex, ey);
+          ctx2D.lineTo(ex - headSize * Math.cos(angle - Math.PI / 6), ey - headSize * Math.sin(angle - Math.PI / 6));
+          ctx2D.lineTo(ex - headSize * Math.cos(angle + Math.PI / 6), ey - headSize * Math.sin(angle + Math.PI / 6));
+          ctx2D.closePath();
+          ctx2D.fill();
+
+          // ラベル
+          const lx = ex + (dx / len) * 11;
+          const ly = ey + (dy / len) * 11;
+          ctx2D.font = `bold ${isActive ? 12 : 10}px "Noto Sans JP", sans-serif`;
+          ctx2D.fillStyle = d.color;
+          ctx2D.textAlign = 'center';
+          ctx2D.textBaseline = 'middle';
+          ctx2D.fillText(d.key, lx, ly);
+        }
+      });
+
+      // 観察者の位置の丸点
+      ctx2D.beginPath();
+      ctx2D.arc(px, py, isActive ? 7 : 6, 0, Math.PI * 2);
+      ctx2D.fillStyle = isActive ? '#facc15' : '#38bdf8';
+      ctx2D.fill();
+      ctx2D.strokeStyle = '#0f172a';
+      ctx2D.lineWidth = 2;
+      ctx2D.stroke();
+
+      // プロットラベル (A, B, C...)
+      if (!isActive && labelText) {
+        ctx2D.fillStyle = '#0284c7';
+        ctx2D.beginPath();
+        ctx2D.arc(px, py - 14, 8, 0, Math.PI * 2);
+        ctx2D.fill();
+        ctx2D.font = 'bold 10px "Noto Sans JP", sans-serif';
+        ctx2D.fillStyle = '#ffffff';
+        ctx2D.textAlign = 'center';
+        ctx2D.textBaseline = 'middle';
+        ctx2D.fillText(labelText, px, py - 13.5);
+      }
+    }
+
+    // =========================================================================
+    // プロット機能
+    // =========================================================================
+    function addPlot() {
+      addPlotAt(state.lat, state.lon);
+    }
+
+    function addPlotAt(lat, lon) {
+      const label = LABELS[state.nextLabelIndex % LABELS.length];
+      state.nextLabelIndex++;
+      const id = Date.now() + Math.random();
+
+      const group3D = createObserverModel(false, label);
+      group3D.userData = { type: 'plot', plotId: id };
+      placeObserverGroup3D(group3D, lat, lon, false);
+      earthGroup.add(group3D);
+
+      state.plots.push({
+        id,
+        label,
+        lat,
+        lon,
+        group3D
+      });
+
+      renderPlotList();
+      draw2D();
+      showToast(`地点 ${label}（${formatLat(lat)}, 経度 ${lon}°）をプロットしました`);
+    }
+
+    function removePlot(id) {
+      const idx = state.plots.findIndex(p => p.id === id);
+      if (idx !== -1) {
+        const group = state.plots[idx].group3D;
+        // ヒットボックス配列からも削除
+        for (let i = draggableHitboxes.length - 1; i >= 0; i--) {
+          if (draggableHitboxes[i].userData.observerGroup === group) {
+            draggableHitboxes.splice(i, 1);
+          }
+        }
+        earthGroup.remove(group);
+        state.plots.splice(idx, 1);
+        renderPlotList();
+        draw2D();
+      }
+    }
+
+    function clearAllPlots() {
+      state.plots.forEach(p => {
+        for (let i = draggableHitboxes.length - 1; i >= 0; i--) {
+          if (draggableHitboxes[i].userData.observerGroup === p.group3D) {
+            draggableHitboxes.splice(i, 1);
+          }
+        }
+        earthGroup.remove(p.group3D);
+      });
+      state.plots = [];
+      state.nextLabelIndex = 0;
+      renderPlotList();
+      draw2D();
+      showToast('プロットをすべてクリアしました');
+    }
+
+    function formatLat(lat) {
+      if (lat === 0) return '赤道 0°';
+      return lat > 0 ? `北緯 ${lat}°` : `南緯 ${Math.abs(lat)}°`;
+    }
+
+    function renderPlotList() {
+      const list = document.getElementById('plot-list');
+      document.getElementById('plot-count').textContent = state.plots.length;
+
+      if (state.plots.length === 0) {
+        list.innerHTML = `<p class="text-xs text-slate-400 py-2">「＋ 現在の点をプロットに追加」ボタンで、複数の地点を地球上に固定して方位を比較できます。</p>`;
+        return;
+      }
+
+      list.innerHTML = '';
+      state.plots.forEach(p => {
+        const chip = document.createElement('div');
+        chip.className = 'flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-800 border border-slate-600 text-xs';
+        chip.innerHTML = `
+          <span class="w-4 h-4 rounded-full bg-sky-500 text-slate-950 font-bold text-[10px] flex items-center justify-center">${p.label}</span>
+          <span class="text-slate-200 font-mono text-[11px]">${formatLat(p.lat)} / ${p.lon}°</span>
+          <button class="ml-1 text-slate-400 hover:text-rose-400 font-bold leading-none" title="削除">×</button>
+        `;
+        chip.querySelector('button').addEventListener('click', () => removePlot(p.id));
+        list.appendChild(chip);
+      });
+    }
+
+    // =========================================================================
+    // UIイベントの紐付け
+    // =========================================================================
+    function bindUI() {
+      const sliderLat = document.getElementById('slider-lat');
+      const sliderLon = document.getElementById('slider-lon');
+      const valLat = document.getElementById('val-lat');
+      const valLon = document.getElementById('val-lon');
+
+      const syncSliders = () => {
+        sliderLat.value = state.lat;
+        sliderLon.value = state.lon;
+        valLat.textContent = formatLat(state.lat);
+        valLon.textContent = `${state.lon}°`;
+      };
+
+      sliderLat.addEventListener('input', e => {
+        state.lat = parseInt(e.target.value, 10);
+        valLat.textContent = formatLat(state.lat);
+        updateActiveObserver3D();
+        draw2D();
+      });
+
+      sliderLon.addEventListener('input', e => {
+        state.lon = parseInt(e.target.value, 10);
+        valLon.textContent = `${state.lon}°`;
+        updateActiveObserver3D();
+        draw2D();
+      });
+
+      // プリセット配置ボタン
+      document.querySelectorAll('.loc-preset-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.lat = parseInt(btn.dataset.lat, 10);
+          state.lon = parseInt(btn.dataset.lon, 10);
+          syncSliders();
+          updateActiveObserver3D();
+          draw2D();
+        });
+      });
+
+      // プロット操作
+      document.getElementById('btn-add-plot').addEventListener('click', addPlot);
+      document.getElementById('btn-clear-plots').addEventListener('click', clearAllPlots);
+
+      // 自転再生 / 一時停止
+      const btnPlay = document.getElementById('btn-toggle-play');
+      const iconPlay = document.getElementById('icon-play');
+      const iconPause = document.getElementById('icon-pause');
+      const textPlay = document.getElementById('text-play');
+
+      btnPlay.addEventListener('click', () => {
+        state.isPlaying = !state.isPlaying;
+        iconPlay.classList.toggle('hidden', state.isPlaying);
+        iconPause.classList.toggle('hidden', !state.isPlaying);
+        textPlay.textContent = state.isPlaying ? '一時停止' : '自転再生';
+      });
+
+      // 1時間ごとのステップ回転
+      document.getElementById('btn-step-plus').addEventListener('click', () => {
+        state.rotationAngle = (state.rotationAngle + 15) % 360;
+        earthGroup.rotation.y = THREE.MathUtils.degToRad(state.rotationAngle);
+        updateAngleBadge();
+        draw2D();
+      });
+      document.getElementById('btn-step-minus').addEventListener('click', () => {
+        state.rotationAngle = (state.rotationAngle - 15 + 360) % 360;
+        earthGroup.rotation.y = THREE.MathUtils.degToRad(state.rotationAngle);
+        updateAngleBadge();
+        draw2D();
+      });
+
+      // スピード調整
+      document.getElementById('slider-speed').addEventListener('input', e => {
+        state.speed = parseFloat(e.target.value);
+        document.getElementById('val-speed').textContent = `${state.speed.toFixed(1)}x`;
+      });
+
+      // 太陽光トグル & 方向
+      document.getElementById('toggle-sunlight').addEventListener('change', e => {
+        state.showSunlight = e.target.checked;
+        updateSunlight();
+        draw2D();
+      });
+
+      const btnSunLeft = document.getElementById('btn-sun-left');
+      const btnSunRight = document.getElementById('btn-sun-right');
+      btnSunLeft.addEventListener('click', () => {
+        state.sunDirection = -1;
+        btnSunLeft.className = 'px-2 py-0.5 rounded bg-amber-500/20 border border-amber-400 text-amber-200';
+        btnSunRight.className = 'px-2 py-0.5 rounded bg-slate-700 border border-slate-600 text-slate-300';
+        updateSunlight();
+        draw2D();
+      });
+      btnSunRight.addEventListener('click', () => {
+        state.sunDirection = 1;
+        btnSunRight.className = 'px-2 py-0.5 rounded bg-amber-500/20 border border-amber-400 text-amber-200';
+        btnSunLeft.className = 'px-2 py-0.5 rounded bg-slate-700 border border-slate-600 text-slate-300';
+        updateSunlight();
+        draw2D();
+      });
+
+      // 2D自転の向きガイドトグル
+      document.getElementById('toggle-rotation-guide').addEventListener('change', e => {
+        state.showRotationGuide = e.target.checked;
+        draw2D();
+      });
+
+      // カメラプリセット
+      document.querySelectorAll('.cam-preset-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          setCameraPreset(btn.dataset.presetCam, true);
+        });
+      });
+
+      // リセットボタン
+      document.getElementById('btn-reset-all').addEventListener('click', () => {
+        state.isPlaying = false;
+        iconPlay.classList.remove('hidden');
+        iconPause.classList.add('hidden');
+        textPlay.textContent = '自転再生';
+        state.rotationAngle = 0;
+        earthGroup.rotation.y = 0;
+        state.lat = 35;
+        state.lon = 0;
+        syncSliders();
+        updateActiveObserver3D();
+        setCameraPreset('oblique', true);
+        updateAngleBadge();
+        draw2D();
+        showToast('表示と自転角をリセットしました');
+      });
+    }
+
+    function updateAngleBadge() {
+      document.getElementById('rotation-angle-badge').textContent = `自転角: ${Math.round(state.rotationAngle)}°`;
+    }
+
+    // =========================================================================
+    // アニメーションループ
+    // =========================================================================
+    let lastTime = performance.now();
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = (now - lastTime) / 1000;
+      lastTime = now;
+
+      if (state.isPlaying) {
+        // 1秒あたり20度 × スピード倍率で反時計回りに自転
+        state.rotationAngle = (state.rotationAngle + 20 * state.speed * dt) % 360;
+        earthGroup.rotation.y = THREE.MathUtils.degToRad(state.rotationAngle);
+        updateAngleBadge();
+        draw2D();
+      }
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    // 初期化実行
+    window.onload = function () {
+      init3D();
+      bindUI();
+      resize2D();
+      requestAnimationFrame(animate);
+    };
+  </script>
+</body>
+</html>
