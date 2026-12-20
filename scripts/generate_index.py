@@ -13,12 +13,13 @@ FIELD_KEYWORDS = {
     "地学": ["地学", "火山", "地震", "地層", "化石", "天気", "気象", "気圧", "前線", "湿度", "天体", "宇宙", "星", "太陽", "月", "惑星", "自転", "公転"],
 }
 
+# ダークテーマに馴染む落ち着いたバッジ配色（背景, 文字色, 枠線）
 FIELD_COLORS = {
-    "物理": ("#eff6ff", "#1d4ed8"), # 青
-    "化学": ("#fff7ed", "#c2410c"), # オレンジ
-    "生物": ("#f0fdf4", "#15803d"), # 緑
-    "地学": ("#faf5ff", "#7e22ce"), # 紫
-    "その他": ("#f1f5f9", "#475569"), # グレー
+    "物理": ("rgba(56, 189, 248, 0.14)", "#7dd3fc", "rgba(56, 189, 248, 0.3)"),  # 水色
+    "化学": ("rgba(251, 146, 60, 0.14)", "#fdba74", "rgba(251, 146, 60, 0.3)"),  # オレンジ
+    "生物": ("rgba(74, 222, 128, 0.14)", "#86efac", "rgba(74, 222, 128, 0.3)"),  # 緑
+    "地学": ("rgba(192, 132, 252, 0.14)", "#d8b4fe", "rgba(192, 132, 252, 0.3)"), # 紫
+    "その他": ("rgba(148, 163, 184, 0.14)", "#cbd5e1", "rgba(148, 163, 184, 0.3)"),
 }
 
 def detect_grade(text: str) -> str:
@@ -37,61 +38,43 @@ def detect_field(text: str) -> str:
 items = []
 if SIMS_DIR.exists():
     for file in sorted(SIMS_DIR.glob("*.html")):
-        content = file.read_text(encoding="utf-8", errors="ignore")
-        match = re.search(r"<title>(.*?)</title>", content, re.IGNORECASE | re.DOTALL)
-        title = match.group(1).strip() if match else file.stem
-
         stem = file.stem
-        parts = stem.split("_")
-
-        # ファイル名とタイトルの両方から学年・分野を判定
+        # HTMLの<title>は使わず、ファイル名をそのまま表示名にする
+        display_name = html_lib.escape(stem)
         grade = detect_grade(stem)
-        if grade == "その他":
-            grade = detect_grade(title)
-
         field = detect_field(stem)
-        if field == "その他":
-            field = detect_field(title)
 
-        # カード下部に表示する単元・サブ情報
-        unit_text = parts[1] if len(parts) >= 3 else stem
-        safe_title = html_lib.escape(title)
-        safe_unit = html_lib.escape(unit_text)
-        safe_stem = html_lib.escape(stem)
-        bg_color, fg_color = FIELD_COLORS.get(field, FIELD_COLORS["その他"])
+        # 例: "2年_電気_直列回路と並列回路" -> 単元名・モデル名を見やすく分割しないままフル名で検索対象に
+        bg_color, fg_color, border_color = FIELD_COLORS.get(field, FIELD_COLORS["その他"])
 
         items.append({
-            "title": safe_title,
-            "unit": safe_unit,
-            "stem": safe_stem,
+            "name": display_name,
             "href": f"sims/{file.name}",
             "grade": grade,
             "field": field,
             "bg": bg_color,
             "fg": fg_color,
-            "search": f"{safe_title} {safe_stem} {grade} {field}".lower(),
+            "border": border_color,
+            "search": f"{display_name} {grade} {field}".lower(),
         })
 
-cards_html = ""
+rows_html = ""
 for item in items:
-    cards_html += f"""
-        <a class="card" href="{item['href']}" data-grade="{item['grade']}" data-field="{item['field']}" data-search="{item['search']}">
-            <div class="card-top">
-                <div class="badges">
-                    <span class="badge grade-badge">{item['grade']}</span>
-                    <span class="badge field-badge" style="background:{item['bg']};color:{item['fg']};">{item['field']}</span>
-                </div>
-                <span class="arrow" aria-hidden="true">→</span>
+    rows_html += f"""
+        <a class="list-item" href="{item['href']}" data-grade="{item['grade']}" data-field="{item['field']}" data-search="{item['search']}">
+            <div class="item-badges">
+                <span class="badge grade-badge">{item['grade']}</span>
+                <span class="badge field-badge" style="background:{item['bg']};color:{item['fg']};border-color:{item['border']};">{item['field']}</span>
             </div>
-            <h2 class="card-title">{item['title']}</h2>
-            <p class="card-meta">{item['unit']}</p>
+            <div class="item-title">{item['name']}</div>
+            <div class="item-arrow" aria-hidden="true">開く →</div>
         </a>
     """
 
-if not cards_html:
-    cards_html = '<div class="empty">まだシミュレーションが登録されていません。<br><span>sims/ フォルダにHTMLファイルを追加すると自動でここに表示されます。</span></div>'
+if not rows_html:
+    rows_html = '<div class="empty">まだシミュレーションが登録されていません。<br><span>sims/ フォルダにHTMLファイルを追加すると自動で一覧に追加されます。</span></div>'
 
-count_text = f"{len(items)} 件のシミュレーション"
+count_text = f"{len(items)} 件"
 
 html = f"""<!DOCTYPE html>
 <html lang="ja">
@@ -101,17 +84,17 @@ html = f"""<!DOCTYPE html>
 <title>理科シミュレーション一覧</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;700&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
   :root {{
-    --bg: #f8fafc;
-    --surface: #ffffff;
-    --text: #0f172a;
-    --text-muted: #64748b;
-    --primary: #2563eb;
-    --border: #e2e8f0;
-    --shadow: 0 4px 6px -1px rgba(15, 23, 42, 0.04), 0 2px 4px -2px rgba(15, 23, 42, 0.03);
-    --shadow-hover: 0 12px 24px -6px rgba(37, 99, 235, 0.14), 0 4px 8px -4px rgba(15, 23, 42, 0.06);
+    --bg: #0f172a;
+    --surface: #1e293b;
+    --surface-hover: #263449;
+    --text: #f1f5f9;
+    --text-muted: #94a3b8;
+    --border: #334155;
+    --primary: #38bdf8;
+    --primary-bg: rgba(56, 189, 248, 0.16);
   }}
 
   * {{ box-sizing: border-box; margin: 0; padding: 0; }}
@@ -120,61 +103,52 @@ html = f"""<!DOCTYPE html>
     font-family: 'Inter', 'Noto Sans JP', -apple-system, BlinkMacSystemFont, sans-serif;
     background: var(--bg);
     color: var(--text);
-    line-height: 1.6;
+    line-height: 1.5;
     -webkit-font-smoothing: antialiased;
     min-height: 100vh;
     display: flex;
     flex-direction: column;
   }}
 
-  .hero {{
-    background: linear-gradient(135deg, #1e3a8a 0%, #2563eb 55%, #0ea5e9 100%);
-    color: #fff;
-    padding: 52px 24px 64px;
-    text-align: center;
+  .header {{
+    border-bottom: 1px solid var(--border);
+    background: rgba(15, 23, 42, 0.85);
+    backdrop-filter: blur(10px);
+    padding: 32px 20px 28px;
   }}
 
-  .hero-inner {{ max-width: 720px; margin: 0 auto; }}
-
-  .hero-pill {{
-    display: inline-block;
-    background: rgba(255, 255, 255, 0.18);
-    backdrop-filter: blur(8px);
-    padding: 4px 14px;
-    border-radius: 999px;
-    font-size: 0.8rem;
-    font-weight: 500;
-    letter-spacing: 0.04em;
-    margin-bottom: 14px;
+  .header-inner {{
+    max-width: 960px;
+    margin: 0 auto;
   }}
 
-  .hero h1 {{
-    font-size: clamp(1.75rem, 4vw, 2.4rem);
+  .header h1 {{
+    font-size: clamp(1.5rem, 3.2vw, 2rem);
     font-weight: 700;
     letter-spacing: -0.02em;
-    margin-bottom: 8px;
+    color: var(--text);
+    margin-bottom: 6px;
   }}
 
-  .hero p {{
-    font-size: 0.95rem;
-    color: rgba(255, 255, 255, 0.88);
+  .header p {{
+    font-size: 0.92rem;
+    color: var(--text-muted);
   }}
 
   .container {{
-    max-width: 1040px;
+    max-width: 960px;
     width: 100%;
-    margin: -30px auto 0;
-    padding: 0 20px 64px;
+    margin: 0 auto;
+    padding: 24px 20px 64px;
     flex: 1;
   }}
 
   .toolbar {{
     background: var(--surface);
     border: 1px solid var(--border);
-    border-radius: 16px;
+    border-radius: 14px;
     padding: 16px;
-    box-shadow: 0 8px 20px -8px rgba(15, 23, 42, 0.08);
-    margin-bottom: 24px;
+    margin-bottom: 20px;
     display: flex;
     flex-direction: column;
     gap: 12px;
@@ -190,16 +164,16 @@ html = f"""<!DOCTYPE html>
   .search-wrap {{
     position: relative;
     flex: 1;
-    min-width: 220px;
+    min-width: 200px;
   }}
 
   .search-icon {{
     position: absolute;
-    left: 14px;
+    left: 12px;
     top: 50%;
     transform: translateY(-50%);
     color: var(--text-muted);
-    font-size: 0.95rem;
+    font-size: 0.9rem;
     pointer-events: none;
   }}
 
@@ -208,25 +182,25 @@ html = f"""<!DOCTYPE html>
     border: 1px solid var(--border);
     background: var(--bg);
     border-radius: 10px;
-    padding: 10px 14px 10px 40px;
+    padding: 10px 14px 10px 38px;
     font-size: 0.95rem;
     font-family: inherit;
     color: var(--text);
-    transition: border-color 0.2s, box-shadow 0.2s, background 0.2s;
+    transition: border-color 0.2s, box-shadow 0.2s;
   }}
+
+  #searchInput::placeholder {{ color: #64748b; }}
 
   #searchInput:focus {{
     outline: none;
-    background: #fff;
     border-color: var(--primary);
-    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
+    box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.2);
   }}
 
   .count {{
     font-size: 0.85rem;
-    font-weight: 500;
+    font-weight: 600;
     color: var(--text-muted);
-    padding: 0 4px;
     white-space: nowrap;
   }}
 
@@ -253,11 +227,11 @@ html = f"""<!DOCTYPE html>
 
   .chip {{
     border: 1px solid var(--border);
-    background: #fff;
+    background: transparent;
     color: var(--text-muted);
     font-size: 0.82rem;
     font-weight: 500;
-    padding: 5px 12px;
+    padding: 4px 12px;
     border-radius: 999px;
     cursor: pointer;
     font-family: inherit;
@@ -265,102 +239,97 @@ html = f"""<!DOCTYPE html>
   }}
 
   .chip:hover {{
-    border-color: #cbd5e1;
+    border-color: #475569;
     color: var(--text);
+    background: rgba(255, 255, 255, 0.04);
   }}
 
   .chip.active {{
-    background: var(--primary);
+    background: var(--primary-bg);
     border-color: var(--primary);
-    color: #fff;
+    color: var(--primary);
+    font-weight: 600;
   }}
 
-  .grid {{
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-    gap: 20px;
-  }}
-
-  .card {{
+  .list {{
     display: flex;
     flex-direction: column;
     background: var(--surface);
     border: 1px solid var(--border);
-    border-radius: 16px;
-    padding: 22px;
+    border-radius: 14px;
+    overflow: hidden;
+  }}
+
+  .list-item {{
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 16px 20px;
     text-decoration: none;
     color: inherit;
-    box-shadow: var(--shadow);
-    transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+    border-bottom: 1px solid var(--border);
+    transition: background-color 0.15s ease;
   }}
 
-  .card:hover {{
-    transform: translateY(-4px);
-    box-shadow: var(--shadow-hover);
-    border-color: #bfdbfe;
+  .list-item:last-of-type {{
+    border-bottom: none;
   }}
 
-  .card-top {{
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 14px;
+  .list-item:hover {{
+    background: var(--surface-hover);
   }}
 
-  .badges {{
+  .item-badges {{
     display: flex;
     gap: 6px;
-    flex-wrap: wrap;
+    flex-shrink: 0;
   }}
 
   .badge {{
     display: inline-block;
-    font-size: 0.75rem;
+    font-size: 0.74rem;
     font-weight: 700;
     padding: 3px 10px;
     border-radius: 999px;
+    border: 1px solid transparent;
+    white-space: nowrap;
   }}
 
   .grade-badge {{
-    background: #f1f5f9;
-    color: #334155;
+    background: rgba(148, 163, 184, 0.14);
+    color: #e2e8f0;
+    border-color: rgba(148, 163, 184, 0.25);
   }}
 
-  .arrow {{
-    color: #94a3b8;
-    font-size: 1.1rem;
-    transition: transform 0.2s ease, color 0.2s ease;
-  }}
-
-  .card:hover .arrow {{
-    transform: translateX(4px);
-    color: var(--primary);
-  }}
-
-  .card-title {{
-    font-size: 1.15rem;
-    font-weight: 700;
-    color: var(--text);
-    margin-bottom: 6px;
-    line-height: 1.4;
-  }}
-
-  .card-meta {{
-    font-size: 0.82rem;
-    color: var(--text-muted);
-    margin-top: auto;
-    padding-top: 8px;
-  }}
-
-  .empty {{
-    grid-column: 1 / -1;
-    text-align: center;
-    background: var(--surface);
-    border: 1px dashed var(--border);
-    border-radius: 16px;
-    padding: 48px 24px;
-    color: var(--text-muted);
+  .item-title {{
     font-size: 1rem;
+    font-weight: 500;
+    color: var(--text);
+    flex: 1;
+    min-width: 0;
+    word-break: break-word;
+  }}
+
+  .item-arrow {{
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--primary);
+    white-space: nowrap;
+    flex-shrink: 0;
+    opacity: 0.85;
+    transition: transform 0.15s ease, opacity 0.15s ease;
+  }}
+
+  .list-item:hover .item-arrow {{
+    transform: translateX(3px);
+    opacity: 1;
+  }}
+
+  .empty, .no-match {{
+    text-align: center;
+    padding: 40px 20px;
+    color: var(--text-muted);
+    font-size: 0.95rem;
   }}
 
   .empty span {{
@@ -369,33 +338,34 @@ html = f"""<!DOCTYPE html>
     margin-top: 6px;
   }}
 
-  .no-match {{
-    display: none;
-    grid-column: 1 / -1;
-    text-align: center;
-    padding: 40px 20px;
-    color: var(--text-muted);
-  }}
+  .no-match {{ display: none; }}
 
   footer {{
     text-align: center;
-    padding: 24px;
-    font-size: 0.8rem;
-    color: #94a3b8;
+    padding: 20px;
+    font-size: 0.78rem;
+    color: #64748b;
   }}
 
   @media (max-width: 640px) {{
-    .hero {{ padding: 40px 20px 52px; }}
-    .grid {{ grid-template-columns: 1fr; gap: 14px; }}
+    .list-item {{
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 8px;
+      padding: 14px 16px;
+    }}
+    .item-arrow {{
+      align-self: flex-end;
+      font-size: 0.82rem;
+    }}
   }}
 </style>
 </head>
 <body>
-  <header class="hero">
-    <div class="hero-inner">
-      <div class="hero-pill">Interactive Science Lab</div>
+  <header class="header">
+    <div class="header-inner">
       <h1>理科シミュレーション一覧</h1>
-      <p>タブレットで触って学べる、授業用シミュレーター集</p>
+      <p>ファイル名から学年・分野を自動分類。タップしてすぐ使えます。</p>
     </div>
   </header>
 
@@ -404,7 +374,7 @@ html = f"""<!DOCTYPE html>
       <div class="search-row">
         <div class="search-wrap">
           <span class="search-icon">🔍</span>
-          <input type="text" id="searchInput" placeholder="キーワードで探す（例：回路、光、イオン）" autocomplete="off">
+          <input type="text" id="searchInput" placeholder="キーワードで絞り込み（例：回路、光、イオン）" autocomplete="off">
         </div>
         <div class="count" id="countLabel">{count_text}</div>
       </div>
@@ -428,8 +398,8 @@ html = f"""<!DOCTYPE html>
       </div>
     </div>
 
-    <div class="grid" id="cardGrid">
-      {cards_html}
+    <div class="list" id="simList">
+      {rows_html}
       <div class="no-match" id="noMatch">条件に一致するシミュレーションが見つかりませんでした。</div>
     </div>
   </main>
@@ -438,7 +408,7 @@ html = f"""<!DOCTYPE html>
 
   <script>
     const input = document.getElementById('searchInput');
-    const cards = Array.from(document.querySelectorAll('.card'));
+    const items = Array.from(document.querySelectorAll('.list-item'));
     const countLabel = document.getElementById('countLabel');
     const noMatch = document.getElementById('noMatch');
 
@@ -449,18 +419,18 @@ html = f"""<!DOCTYPE html>
       const q = input.value.trim().toLowerCase();
       let visible = 0;
 
-      cards.forEach(card => {{
-        const matchGrade = selectedGrade === 'all' || card.dataset.grade === selectedGrade;
-        const matchField = selectedField === 'all' || card.dataset.field === selectedField;
-        const matchText = (card.dataset.search || '').includes(q);
+      items.forEach(item => {{
+        const matchGrade = selectedGrade === 'all' || item.dataset.grade === selectedGrade;
+        const matchField = selectedField === 'all' || item.dataset.field === selectedField;
+        const matchText = (item.dataset.search || '').includes(q);
         const show = matchGrade && matchField && matchText;
 
-        card.style.display = show ? 'flex' : 'none';
+        item.style.display = show ? 'flex' : 'none';
         if (show) visible++;
       }});
 
-      countLabel.textContent = `${{visible}} 件のシミュレーション`;
-      noMatch.style.display = (cards.length > 0 && visible === 0) ? 'block' : 'none';
+      countLabel.textContent = `${{visible}} 件`;
+      noMatch.style.display = (items.length > 0 && visible === 0) ? 'block' : 'none';
     }}
 
     input.addEventListener('input', applyFilters);
