@@ -5,6 +5,9 @@ from pathlib import Path
 SIMS_DIR = Path("sims")
 OUTPUT_FILE = Path("index.html")
 
+# お問い合わせフォームURL
+CONTACT_FORM_URL = "https://docs.google.com/forms/d/e/1FAIpQLSeHzGCuj9Yl1GYeOHHa8DvAzL3A7oLjgDy17BoUu3a-3ZX_1Q/viewform?usp=publish-editor"
+
 # 単元名やキーワードから4分野へ自動マッピングする辞書
 FIELD_KEYWORDS = {
     "物理": ["物理", "光", "音", "力", "圧力", "電気", "電流", "電圧", "回路", "磁石", "電磁", "運動", "エネルギー", "仕事", "ばね", "レンズ"],
@@ -39,12 +42,10 @@ items = []
 if SIMS_DIR.exists():
     for file in sorted(SIMS_DIR.glob("*.html")):
         stem = file.stem
-        # HTMLの<title>は使わず、ファイル名をそのまま表示名にする
         display_name = html_lib.escape(stem)
         grade = detect_grade(stem)
         field = detect_field(stem)
 
-        # 例: "2年_電気_直列回路と並列回路" -> 単元名・モデル名を見やすく分割しないままフル名で検索対象に
         bg_color, fg_color, border_color = FIELD_COLORS.get(field, FIELD_COLORS["その他"])
 
         items.append({
@@ -82,6 +83,7 @@ html = f"""<!DOCTYPE html>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>理科シミュレーション一覧</title>
+<link rel="icon" href="icon.png" type="image/png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
@@ -139,7 +141,7 @@ html = f"""<!DOCTYPE html>
     max-width: 960px;
     width: 100%;
     margin: 0 auto;
-    padding: 24px 20px 64px;
+    padding: 24px 20px 48px;
     flex: 1;
   }}
 
@@ -341,10 +343,61 @@ html = f"""<!DOCTYPE html>
   .no-match {{ display: none; }}
 
   footer {{
-    text-align: center;
-    padding: 20px;
-    font-size: 0.78rem;
-    color: #64748b;
+    border-top: 1px solid var(--border);
+    background: rgba(15, 23, 42, 0.6);
+    padding: 28px 20px;
+  }}
+
+  .author-card {{
+    max-width: 960px;
+    margin: 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 16px 20px;
+  }}
+
+  .author-icon {{
+    width: 60px;
+    height: 60px;
+    border-radius: 50%;
+    object-fit: cover;
+    border: 2px solid var(--border);
+    flex-shrink: 0;
+    background: #fff;
+  }}
+
+  .author-info {{
+    flex: 1;
+    min-width: 0;
+  }}
+
+  .author-name {{
+    font-size: 0.95rem;
+    font-weight: 700;
+    color: var(--text);
+    margin-bottom: 4px;
+  }}
+
+  .author-desc {{
+    font-size: 0.86rem;
+    color: var(--text-muted);
+    line-height: 1.6;
+  }}
+
+  .contact-link {{
+    color: var(--primary);
+    text-decoration: none;
+    font-weight: 600;
+    border-bottom: 1px solid rgba(56, 189, 248, 0.4);
+    transition: opacity 0.15s ease;
+  }}
+
+  .contact-link:hover {{
+    opacity: 0.8;
   }}
 
   @media (max-width: 640px) {{
@@ -357,6 +410,11 @@ html = f"""<!DOCTYPE html>
     .item-arrow {{
       align-self: flex-end;
       font-size: 0.82rem;
+    }}
+    .author-card {{
+      flex-direction: column;
+      text-align: center;
+      padding: 20px 16px;
     }}
   }}
 </style>
@@ -404,7 +462,17 @@ html = f"""<!DOCTYPE html>
     </div>
   </main>
 
-  <footer>Science Simulations Portal</footer>
+  <footer>
+    <div class="author-card">
+      <img src="icon.png" alt="にじますのアイコン" class="author-icon">
+      <div class="author-info">
+        <div class="author-name">作成者：にじます</div>
+        <p class="author-desc">
+          千葉県の理科教員である「にじます」が作成しています。間違いを発見したときや、何か御用の方は<a class="contact-link" href="{CONTACT_FORM_URL}" target="_blank" rel="noopener noreferrer">こちらのお問い合わせフォーム</a>よりご連絡ください。
+        </p>
+      </div>
+    </div>
+  </footer>
 
   <script>
     const input = document.getElementById('searchInput');
