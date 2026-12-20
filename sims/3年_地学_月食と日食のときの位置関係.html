@@ -180,7 +180,7 @@
     </div>
 
     <!-- 下部：スリムな1行コントロールバー -->
-    <div class="absolute bottom-2 left-2 right-2 sm:left-[158px] sm:right-2 z-30 pointer-events-auto flex justify-center">
+    <div class="absolute bottom-5 left-2 right-2 sm:left-[158px] sm:right-2 z-30 pointer-events-auto flex justify-center">
         <div class="glass-panel rounded-xl px-2.5 py-1.5 w-full max-w-[760px] flex items-center gap-2">
             <!-- 再生 / 一時停止 -->
             <button type="button" id="play-pause-btn" class="shrink-0 py-1.5 px-2.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-bold text-[11px] flex items-center gap-1 shadow transition active:scale-95">
@@ -214,6 +214,11 @@
         </div>
     </div>
 
+    <!-- 画面下端：常時表示の注記 -->
+    <div class="fixed bottom-0.5 left-0 right-0 z-20 pointer-events-none text-center text-[10px] text-slate-300/80 drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]">
+        ※見やすくするため、距離・大きさ・角度はデフォルメされています。
+    </div>
+
     <script>
         // エラー表示用ボックス（alert不使用）
         function showErrorBanner(msg) {
@@ -238,7 +243,7 @@
             earthRadius: 2.2,
             moonRadius: 0.78,
             moonOrbitRadius: 8.2,
-            sunDistance: 21.0,
+            sunDistance: 30.0,
 
             // 太陽を左側(-X)に固定するため earthOrbitDeg = 180° を基準に
             moonAngleDeg: 0,       // 0°=新月（太陽側）, 180°=満月（地球の影側）
@@ -366,13 +371,14 @@
         // ============================================================
         function initScene() {
             const container = document.getElementById('canvas-container');
-            SIM.visualTiltRad = THREE.MathUtils.degToRad(8.5); // 視覚的に分かりやすい傾き強調
+            // 距離をデフォルメしているため、傾きも視覚的に影がしっかり外れるよう22°にデフォルメ（実際は約5°）
+            SIM.visualTiltRad = THREE.MathUtils.degToRad(22.0);
 
             scene = new THREE.Scene();
             scene.background = new THREE.Color(0x050914);
 
             camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 1000);
-            camera.position.set(-4, 14, 38);
+            camera.position.set(-2, 13, 35);
 
             renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'default' });
             renderer.setSize(window.innerWidth, window.innerHeight);
@@ -384,7 +390,7 @@
             controls.dampingFactor = 0.06;
             controls.minDistance = 4;
             controls.maxDistance = 120;
-            controls.target.set(-4, 0, 0);
+            controls.target.set(-2, 0, 0);
 
             // 環境光（夜側が完全に真っ暗にならないように）
             const ambientLight = new THREE.AmbientLight(0x475569, 0.9);
@@ -587,17 +593,17 @@
 
             // 月の公転面の傾きと昇交点（ノード）の回転
             // nodeYawDeg = 0° のときは満月・新月が黄道面と交わり「日食・月食」が起きる
-            // nodeYawDeg = 90° のときは満月が地球の影より上側を通過し「通常の満月（月食なし）」になる
+            // nodeYawDeg = 90° のときは満月・新月が地球の影より上・下を通過し「食なし」になる
             moonOrbitPlane.rotation.order = 'YXZ';
             moonOrbitPlane.rotation.y = THREE.MathUtils.degToRad(SIM.nodeYawDeg);
             moonOrbitPlane.rotation.x = SIM.isTiltEnabled ? SIM.visualTiltRad : 0;
 
-            // 月の軌道上の位置
-            const moonRad = sunRad + THREE.MathUtils.degToRad(SIM.moonAngleDeg);
+            // 月の軌道上の位置（nodeYawDegの回転を打ち消して、常に太陽基準の0°=新月・180°=満月を保つ）
+            const localMoonRad = sunRad + THREE.MathUtils.degToRad(SIM.moonAngleDeg - SIM.nodeYawDeg);
             moonMesh.position.set(
-                Math.cos(moonRad) * SIM.moonOrbitRadius,
+                Math.cos(localMoonRad) * SIM.moonOrbitRadius,
                 0,
-                -Math.sin(moonRad) * SIM.moonOrbitRadius
+                -Math.sin(localMoonRad) * SIM.moonOrbitRadius
             );
 
             moonOrbitPlane.updateMatrixWorld(true);
@@ -674,11 +680,11 @@
             if (dotSun > 0.96) {
                 moonMesh.material.color.setHex(0xffffff);
                 moonMesh.material.emissive.setHex(0x000000);
-                if (distFromAxis < 0.65) {
+                if (distFromAxis < 0.55) {
                     titleEl.textContent = '皆既日食';
                     descEl.textContent = '月の本影が地球の狭い地域に落ち太陽を隠します';
                     badgeEl.classList.add('eclipse-active', 'bg-amber-900/90', 'border-amber-400');
-                } else if (distFromAxis < 1.8) {
+                } else if (distFromAxis < 1.05) {
                     titleEl.textContent = '部分日食';
                     descEl.textContent = '月の半影がかかり太陽が欠けます';
                     badgeEl.classList.add('eclipse-active', 'bg-amber-900/90', 'border-amber-400');
@@ -690,14 +696,14 @@
             }
             // 月食側（満月付近）
             else if (dotSun < -0.96) {
-                if (distFromAxis < 1.05) {
+                if (distFromAxis < 0.75) {
                     // 皆既月食：3Dの月も赤銅色にする
                     moonMesh.material.color.setHex(0xc2410c);
                     moonMesh.material.emissive.setHex(0x431407);
                     titleEl.textContent = '皆既月食';
                     descEl.textContent = '地球の本影に入り赤銅色に見えます';
                     badgeEl.classList.add('eclipse-active', 'bg-rose-900/90', 'border-rose-400');
-                } else if (distFromAxis < 2.05) {
+                } else if (distFromAxis < 1.15) {
                     moonMesh.material.color.setHex(0xfde68a);
                     moonMesh.material.emissive.setHex(0x271005);
                     titleEl.textContent = '部分月食';
@@ -779,8 +785,8 @@
                 ctx.arc(cx, cy, sunR, 0, Math.PI * 2);
                 ctx.fill();
 
-                const offsetX = moonDir.dot(right) * 260;
-                const offsetY = -moonDir.dot(up) * 260;
+                const offsetX = moonDir.dot(right) * 320;
+                const offsetY = -moonDir.dot(up) * 320;
                 const dist = Math.hypot(offsetX, offsetY);
 
                 if (dist < 150) {
@@ -788,7 +794,7 @@
                     ctx.strokeStyle = 'rgba(255,255,255,0.28)';
                     ctx.lineWidth = 1.5;
                     ctx.beginPath();
-                    ctx.arc(cx + offsetX, cy + offsetY, sunR * 1.02, 0, Math.PI * 2);
+                    ctx.arc(cx + offsetX, cy + offsetY, sunR * 0.98, 0, Math.PI * 2);
                     ctx.fill();
                     ctx.stroke();
 
@@ -820,8 +826,8 @@
                 ctx.stroke();
                 ctx.setLineDash([]);
 
-                const offsetX = moonDir.dot(right) * 260;
-                const offsetY = -moonDir.dot(up) * 260;
+                const offsetX = moonDir.dot(right) * 320;
+                const offsetY = -moonDir.dot(up) * 320;
                 const moonR = 22;
                 const dist = Math.hypot(offsetX, offsetY);
 
@@ -877,8 +883,8 @@
             moonMesh.getWorldPosition(moonWorldPos);
 
             if (preset === 'overview') {
-                controls.target.set(-4, 0, 0);
-                camera.position.set(-4, 14, 38);
+                controls.target.set(-2, 0, 0);
+                camera.position.set(-2, 13, 35);
             } else if (preset === 'earth') {
                 controls.target.set(0, 0, 0);
                 camera.position.set(6, 5, 13);
