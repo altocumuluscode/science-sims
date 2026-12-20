@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>有性生殖・無性生殖シミュレータ</title>
+  
+  <!-- Tailwind CSS (デザイン用) -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+  <!-- React & ReactDOM -->
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  
+  <!-- Babel (ブラウザ上でJSXを変換するため) -->
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+</head>
+<body class="bg-slate-900 text-slate-200 min-h-screen">
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect, useRef, useCallback } = React;
+
+    // === アイコンコンポーネント (lucide-reactの代わりにSVGを使用) ===
+    const Play = ({ size = 24, className = "" }) => (
+      <svg width={size} height={size} className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
+    );
+    const Pause = ({ size = 24, className = "" }) => (
+      <svg width={size} height={size} className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="6" y="4" width="4" height="16"></rect><rect x="14" y="4" width="4" height="16"></rect></svg>
+    );
+    const RotateCcw = ({ size = 24, className = "" }) => (
+      <svg width={size} height={size} className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="1 4 1 10 7 10"></polyline><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path></svg>
+    );
+    const Info = ({ size = 24, className = "" }) => (
+      <svg width={size} height={size} className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
+    );
+    const Bug = ({ size = 24, className = "" }) => (
+      <svg width={size} height={size} className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect width="8" height="14" x="8" y="6" rx="4"></rect><path d="m19 7-3 2"></path><path d="m5 7 3 2"></path><path d="m19 19-3-2"></path><path d="m5 19 3-2"></path><path d="M20 13h-4"></path><path d="M4 13h4"></path><path d="m10 4 1 2"></path><path d="m14 4-1 2"></path></svg>
+    );
+
+    // === シミュレーションの定数 ===
+    const MAX_BUGS = 350;        // 環境の最大収容数
+    const INITIAL_BUGS = 30;     // 初期の個体数（出会いやすいように少し増やしました）
+    const INITIAL_HUE = 200;     // 初期の性質（色相：200＝青色）
+
+    const ASEXUAL_REPRO_RATE = 0.02; // 無性生殖の増えやすさ（寿命を延ばした分、少し下げました）
+    const DEATH_RATE = 0.005;        // 寿命（毎フレーム死ぬ確率。長生きにして出会うチャンスを増やしました）
+    const MUTATION_RANGE = 80;       // 有性生殖で生まれる時の性質（色）の変化幅
+    
+    const COLLISION_DIST_SQ = 36;    // 有性生殖の当たり判定の広さ（距離6%の二乗に拡大）
+    const COLLISION_REPRO_RATE = 0.4; // ぶつかった時に子供が生まれる確率（大幅に上げました）
+    const REPRODUCTION_COOLDOWN = 20; // 繁殖後のクールダウン（連続して増えないようにするフレーム数。少し短くしました）
+
+    // === バグ（個体）を生成する関数 ===
+    const createBug = (hue, x = null, y = null, cooldown = 0) => ({
+      id: Math.random().toString(36).substr(2, 9),
+      x: x !== null ? x : Math.random() * 90 + 5,
+      y: y !== null ? y : Math.random() * 90 + 5,
+      vx: (Math.random() - 0.5) * 2.5, // X方向の移動速度（少し早くして出会いやすくしました）
+      vy: (Math.random() - 0.5) * 2.5, // Y方向の移動速度
+      hue: hue, // 個体の性質（色）
+      cooldown: cooldown, // 連続増殖を防ぐためのタイマー
+    });
+
+    // === グラフコンポーネント ===
+    const Graph = ({ dataAsexual, dataSexual, maxItems, maxValue }) => {
+      const width = 1000;
+      const height = 80;
+      
+      const getPoints = (data) => {
+        return data.map((val, i) => {
+          const x = (i / (maxItems - 1)) * width;
+          const y = height - (val / maxValue) * height;
+          return `${x},${y}`;
+        }).join(' ');
+      };
+
+      return (
+        <div className="relative w-full h-16 bg-slate-900 rounded overflow-hidden border border-slate-700">
+          <div className="absolute w-full h-px bg-slate-700 top-1/2"></div>
+          <svg width="100%" height="100%" viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" className="absolute inset-0">
+             <polyline points={getPoints(dataAsexual)} fill="none" stroke="#60a5fa" strokeWidth="3" vectorEffect="non-scaling-stroke" />
+             <polyline points={getPoints(dataSexual)} fill="none" stroke="#f472b6" strokeWidth="3" vectorEffect="non-scaling-stroke" />
+          </svg>
+          <div className="absolute top-1 left-1 flex flex-col gap-0 text-[10px] font-bold">
+            <span className="text-blue-400">── 無性生殖の数</span>
+            <span className="text-pink-400">── 有性生殖の数</span>
+          </div>
+        </div>
+      );
+    };
+
+    // === メインアプリケーション ===
+    function App() {
+      const [isRunning, setIsRunning] = useState(false);
+      const [counts, setCounts] = useState({ a: INITIAL_BUGS, s: INITIAL_BUGS });
+      const [history, setHistory] = useState({ a: [], s: [] });
+      const [message, setMessage] = useState("");
+
+      // 軽量化のため、個体のデータはReactのStateではなくRefで管理し、Canvasに直接描画します
+      const asexualBugsRef = useRef([]);
+      const sexualBugsRef = useRef([]);
+      const asexualCanvasRef = useRef(null);
+      const sexualCanvasRef = useRef(null);
+      const requestRef = useRef();
+      const tickCount = useRef(0);
+
+      // --- 描画用ヘルパー関数 (Canvas) ---
+      const drawBugs = (canvas, bugs) => {
+        if (!canvas) return;
+        const ctx = canvas.getContext('2d');
+        const w = canvas.width;
+        const h = canvas.height;
+        ctx.clearRect(0, 0, w, h); // 画面をクリア
+        
+        bugs.forEach(bug => {
+          ctx.fillStyle = `hsl(${bug.hue}, 85%, 60%)`;
+          ctx.strokeStyle = 'rgba(255,255,255,0.4)';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          // x, y は0〜100のパーセンテージなので、Canvasのサイズに合わせる
+          ctx.arc((bug.x / 100) * w, (bug.y / 100) * h, 5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        });
+      };
+
+      // 初期化・リセット処理
+      const reset = useCallback(() => {
+        setIsRunning(false);
+        asexualBugsRef.current = Array.from({ length: INITIAL_BUGS }, () => createBug(INITIAL_HUE));
+        sexualBugsRef.current = Array.from({ length: INITIAL_BUGS }, () => createBug(INITIAL_HUE));
+        setCounts({ a: INITIAL_BUGS, s: INITIAL_BUGS });
+        setHistory({ a: [], s: [] });
+        tickCount.current = 0;
+        setMessage("スタートボタンを押して、増え方の違いを観察しよう！");
+        
+        // 初期状態をCanvasに描画
+        setTimeout(() => {
+          drawBugs(asexualCanvasRef.current, asexualBugsRef.current);
+          drawBugs(sexualCanvasRef.current, sexualBugsRef.current);
+        }, 0);
+      }, []);
+
+      useEffect(() => {
+        reset();
+      }, [reset]);
+
+      // 1ステップごとの更新ロジック
+      const update = useCallback(() => {
+        // --- 無性生殖の更新 ---
+        let nextA = asexualBugsRef.current.map(bug => {
+          let {x, y, vx, vy, cooldown} = bug;
+          x += vx; y += vy;
+          if (x <= 1 || x >= 99) vx *= -1; // 壁で跳ね返る
+          if (y <= 1 || y >= 99) vy *= -1;
+          return { ...bug, x, y, vx, vy, cooldown };
+        });
+        
+        const newA = [];
+        nextA.forEach(bug => {
+          if (Math.random() < ASEXUAL_REPRO_RATE) {
+            // クローンなので全く同じ性質（色）で増える
+            // 固まらないように、親から少し離れたランダムな位置に生み出す
+            const nx = bug.x + (Math.random() - 0.5) * 6;
+            const ny = bug.y + (Math.random() - 0.5) * 6;
+            newA.push(createBug(bug.hue, nx, ny));
+          }
+        });
+        
+        nextA = nextA.filter(() => Math.random() > DEATH_RATE); // 寿命で死ぬ
+        nextA = [...nextA, ...newA];
+        
+        // 上限を超えたら間引く（生存競争）
+        if (nextA.length > MAX_BUGS) {
+          const keepRatio = MAX_BUGS / nextA.length;
+          nextA = nextA.filter(() => Math.random() < keepRatio);
+        }
+        asexualBugsRef.current = nextA;
+
+        // --- 有性生殖の更新（ぶつかった時に増えるロジックに変更） ---
+        let nextS = sexualBugsRef.current.map(bug => {
+          let {x, y, vx, vy, cooldown} = bug;
+          x += vx; y += vy;
+          if (x <= 1 || x >= 99) vx *= -1;
+          if (y <= 1 || y >= 99) vy *= -1;
+          if (cooldown > 0) cooldown--; // クールダウンを減らす
+          return { ...bug, x, y, vx, vy, cooldown };
+        });
+        
+        const newS = [];
+        
+        // 全ての個体の組み合わせで衝突判定を行う
+        for (let i = 0; i < nextS.length; i++) {
+          for (let j = i + 1; j < nextS.length; j++) {
+            // どちらかがクールダウン中（最近繁殖したばかり）ならスキップ
+            if (nextS[i].cooldown > 0 || nextS[j].cooldown > 0) continue;
+
+            const dx = nextS[i].x - nextS[j].x;
+            const dy = nextS[i].y - nextS[j].y;
+            
+            // ピタゴラスの定理（平方根の計算を省いて負荷を軽くしています）
+            if (dx * dx + dy * dy < COLLISION_DIST_SQ) {
+              // ぶつかった時、一定確率で子供が生まれる
+              if (Math.random() < COLLISION_REPRO_RATE) {
+                // どちらかの親の色をベースに、突然変異を加える
+                let newHue = nextS[i].hue + (Math.random() - 0.5) * MUTATION_RANGE;
+                if(newHue < 0) newHue += 360;
+                if(newHue > 360) newHue -= 360;
+                
+                // 生まれる場所は親同士の真ん中から少しずらして密集を防ぐ
+                let cx = (nextS[i].x + nextS[j].x) / 2 + (Math.random() - 0.5) * 6;
+                let cy = (nextS[i].y + nextS[j].y) / 2 + (Math.random() - 0.5) * 6;
+                
+                // 連続で増殖しないように親にクールダウンを設定
+                nextS[i].cooldown = REPRODUCTION_COOLDOWN;
+                nextS[j].cooldown = REPRODUCTION_COOLDOWN;
+                
+                // 繁殖後は親同士を弾き返す（散らばりやすくする）
+                nextS[i].vx *= -1;
+                nextS[i].vy *= -1;
+                nextS[j].vx *= -1;
+                nextS[j].vy *= -1;
+                
+                // 子供にもクールダウンを設定して追加
+                newS.push(createBug(newHue, cx, cy, REPRODUCTION_COOLDOWN));
+              }
+            }
+          }
+        }
+        
+        nextS = nextS.filter(() => Math.random() > DEATH_RATE); // 寿命
+        nextS = [...nextS, ...newS];
+        
+        if (nextS.length > MAX_BUGS) {
+          const keepRatio = MAX_BUGS / nextS.length;
+          nextS = nextS.filter(() => Math.random() < keepRatio);
+        }
+        sexualBugsRef.current = nextS;
+
+        // --- Canvasへの描画処理を実行 ---
+        drawBugs(asexualCanvasRef.current, nextA);
+        drawBugs(sexualCanvasRef.current, nextS);
+
+        // グラフ用データの記録と、画面の個体数テキスト更新（10フレームに1回だけ行い負荷を下げる）
+        tickCount.current += 1;
+        if (tickCount.current % 10 === 0) {
+          setHistory(prev => ({
+            a: [...prev.a, nextA.length].slice(-100),
+            s: [...prev.s, nextS.length].slice(-100),
+          }));
+          setCounts({ a: nextA.length, s: nextS.length });
+        }
+      }, []);
+
+      // シミュレーションループ
+      useEffect(() => {
+        if (isRunning) {
+          let lastTime = 0;
+          const loop = (time) => {
+            if (time - lastTime > 40) { // 約25fpsで更新
+              update();
+              lastTime = time;
+            }
+            requestRef.current = requestAnimationFrame(loop);
+          };
+          requestRef.current = requestAnimationFrame(loop);
+        }
+        return () => cancelAnimationFrame(requestRef.current);
+      }, [isRunning, update]);
+
+      // 全滅チェックとメッセージ更新
+      useEffect(() => {
+        if (!isRunning) return;
+        if (counts.a === 0 && counts.s > 0) {
+          setMessage("🦠 無性生殖の個体が全滅してしまいました。なぜ無性生殖だけが全滅してしまったのか、色の違い（性質）に注目して考えてみよう。");
+        } else if (counts.s === 0 && counts.a > 0) {
+          setMessage("🧬 有性生殖の個体が全滅してしまいました…。");
+        } else if (counts.a === 0 && counts.s === 0) {
+          setMessage("💀 全ての生物が絶滅しました。リセットしてもう一度試してみましょう。");
+        } else if (tickCount.current > 0 && message.includes("スタート")) {
+          setMessage("増えるスピードや、増えた個体の「色」にどのような違いがあるか観察してみよう。");
+        }
+      }, [counts.a, counts.s, isRunning, message]);
+
+      // 環境変化（災害）イベント
+      const triggerDisaster = useCallback((targetHue, disasterName, icon, desc) => {
+        const isVulnerable = (hue) => {
+          let diff = Math.abs(hue - targetHue);
+          if (diff > 180) diff = 360 - diff;
+          return diff < 65; // ターゲット色に近いもの（±65度）が死滅
+        };
+
+        asexualBugsRef.current = asexualBugsRef.current.filter(b => !isVulnerable(b.hue));
+        sexualBugsRef.current = sexualBugsRef.current.filter(b => !isVulnerable(b.hue));
+        
+        // 災害発生時に即座に描画とカウントを反映
+        drawBugs(asexualCanvasRef.current, asexualBugsRef.current);
+        drawBugs(sexualCanvasRef.current, sexualBugsRef.current);
+        setCounts({ a: asexualBugsRef.current.length, s: sexualBugsRef.current.length });
+
+        setMessage(`${icon} 環境変化「${disasterName}」が発生！ ${desc}`);
+      }, []);
+
+      return (
+        <div className="bg-slate-900 text-slate-200 min-h-screen p-2 font-sans flex flex-col">
+          <header className="max-w-4xl w-full mx-auto mb-2">
+            <h1 className="text-xl md:text-2xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-pink-400 flex items-center gap-2">
+              <Bug className="text-blue-400" size={24}/>
+              生殖シミュレータ
+            </h1>
+            <p className="text-slate-400 mt-1 text-xs">
+              有性生殖と無性生殖の増え方や、環境変化への強さを観察してみよう。
+            </p>
+          </header>
+
+          {/* メッセージエリア */}
+          <div className="max-w-4xl w-full mx-auto bg-slate-800 rounded-lg p-2 mb-2 border border-slate-700 flex items-center gap-2 shadow-sm">
+            <Info className="text-blue-400 shrink-0" size={18} />
+            <p className="text-slate-200 text-xs md:text-sm font-medium">{message}</p>
+          </div>
+
+          {/* コントロールパネル＆環境変化パネル（1行に統合） */}
+          <div className="max-w-4xl w-full mx-auto flex flex-wrap items-center gap-2 mb-2 bg-slate-800/50 rounded-lg p-2 border border-slate-700 shadow-sm">
+            <button 
+              onClick={() => setIsRunning(!isRunning)} 
+              className={`flex items-center gap-1 px-3 py-1.5 rounded font-bold text-white transition-colors shadow-sm text-sm ${isRunning ? 'bg-amber-600 hover:bg-amber-500' : 'bg-indigo-600 hover:bg-indigo-500'}`}
+            >
+              {isRunning ? <Pause size={16}/> : <Play size={16}/>}
+              {isRunning ? "一時停止" : "スタート"}
+            </button>
+            <button onClick={reset} className="flex items-center gap-1 px-3 py-1.5 bg-slate-700 hover:bg-slate-600 rounded font-bold text-white transition-colors shadow-sm text-sm">
+              <RotateCcw size={16}/> リセット
+            </button>
+
+            <div className="w-px h-5 bg-slate-600 mx-1 hidden md:block"></div>
+            <span className="text-xs text-slate-400 font-bold hidden md:block">環境変化:</span>
+
+            <button onClick={() => triggerDisaster(200, "ウイルスの蔓延", "🦠", "青色が死滅します。")} className="flex justify-center items-center gap-1 px-2 py-1.5 bg-blue-900/40 hover:bg-blue-800/60 text-blue-300 border border-blue-500/50 rounded font-bold transition-all shadow-sm text-xs">
+              🦠 ウイルス（青死滅）
+            </button>
+            <button onClick={() => triggerDisaster(0, "急激な高温化", "🔥", "赤色が死滅します。")} className="flex justify-center items-center gap-1 px-2 py-1.5 bg-red-900/40 hover:bg-red-800/60 text-red-300 border border-red-500/50 rounded font-bold transition-all shadow-sm text-xs">
+              🔥 高温化（赤死滅）
+            </button>
+            <button onClick={() => triggerDisaster(120, "急激な寒冷化", "❄️", "緑色が死滅します。")} className="flex justify-center items-center gap-1 px-2 py-1.5 bg-green-900/40 hover:bg-green-800/60 text-green-300 border border-green-500/50 rounded font-bold transition-all shadow-sm text-xs">
+              ❄️ 寒冷化（緑死滅）
+            </button>
+          </div>
+
+          {/* グラフエリア */}
+          <div className="max-w-4xl w-full mx-auto bg-slate-800 rounded-lg p-2 border border-slate-700 shadow-sm mb-2">
+            <h3 className="text-slate-300 text-xs font-bold mb-1 flex items-center gap-1">
+              個体数の推移
+            </h3>
+            <Graph dataAsexual={history.a} dataSexual={history.s} maxItems={100} maxValue={MAX_BUGS} />
+          </div>
+
+          {/* シミュレーション表示エリア (常に横2列になるように修正) */}
+          <div className="grid grid-cols-2 gap-2 md:gap-4 max-w-4xl w-full mx-auto pb-4 flex-grow">
+            {/* 無性生殖フィールド */}
+            <div className="bg-slate-800 rounded-lg p-2 md:p-3 border-2 border-blue-500/30 shadow-sm flex flex-col">
+              <div className="flex justify-between items-center mb-1 md:mb-2">
+                <h2 className="text-[10px] sm:text-sm md:text-base font-bold text-blue-400 flex items-center gap-1">
+                  🦠 無性生殖
+                </h2>
+                <span className="text-[10px] sm:text-xs font-mono bg-slate-900 px-1 sm:px-2 py-0.5 sm:py-1 rounded text-slate-300">個体数: {counts.a}</span>
+              </div>
+              <canvas
+                ref={asexualCanvasRef}
+                width={400}
+                height={400}
+                className="w-full aspect-square bg-slate-900 rounded-md shadow-inner"
+              ></canvas>
+            </div>
+
+            {/* 有性生殖フィールド */}
+            <div className="bg-slate-800 rounded-lg p-2 md:p-3 border-2 border-pink-500/30 shadow-sm flex flex-col">
+              <div className="flex justify-between items-center mb-1 md:mb-2">
+                <h2 className="text-[10px] sm:text-sm md:text-base font-bold text-pink-400 flex items-center gap-1">
+                  🧬 有性生殖
+                </h2>
+                <span className="text-[10px] sm:text-xs font-mono bg-slate-900 px-1 sm:px-2 py-0.5 sm:py-1 rounded text-slate-300">個体数: {counts.s}</span>
+              </div>
+              <canvas
+                ref={sexualCanvasRef}
+                width={400}
+                height={400}
+                className="w-full aspect-square bg-slate-900 rounded-md shadow-inner"
+              ></canvas>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<App />);
+  </script>
+</body>
+</html>
