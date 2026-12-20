@@ -5,40 +5,86 @@ from pathlib import Path
 SIMS_DIR = Path("sims")
 OUTPUT_FILE = Path("index.html")
 
+# 単元名やキーワードから4分野へ自動マッピングする辞書
+FIELD_KEYWORDS = {
+    "物理": ["物理", "光", "音", "力", "圧力", "電気", "電流", "電圧", "回路", "磁石", "電磁", "運動", "エネルギー", "仕事", "ばね", "レンズ"],
+    "化学": ["化学", "物質", "気体", "水溶液", "状態変化", "原子", "分子", "化学変化", "化学反応", "酸化", "還元", "イオン", "酸", "アルカリ", "中和", "電池"],
+    "生物": ["生物", "植物", "光合成", "細胞", "動物", "消化", "呼吸", "血液", "感覚", "刺激", "遺伝", "生殖", "生態", "進化", "分類"],
+    "地学": ["地学", "火山", "地震", "地層", "化石", "天気", "気象", "気圧", "前線", "湿度", "天体", "宇宙", "星", "太陽", "月", "惑星", "自転", "公転"],
+}
+
+FIELD_COLORS = {
+    "物理": ("#eff6ff", "#1d4ed8"), # 青
+    "化学": ("#fff7ed", "#c2410c"), # オレンジ
+    "生物": ("#f0fdf4", "#15803d"), # 緑
+    "地学": ("#faf5ff", "#7e22ce"), # 紫
+    "その他": ("#f1f5f9", "#475569"), # グレー
+}
+
+def detect_grade(text: str) -> str:
+    m = re.search(r"([1-3１-３])\s*年", text)
+    if m:
+        num = m.group(1).translate(str.maketrans("１２３", "123"))
+        return f"{num}年"
+    return "その他"
+
+def detect_field(text: str) -> str:
+    for field, keywords in FIELD_KEYWORDS.items():
+        if any(kw in text for kw in keywords):
+            return field
+    return "その他"
+
 items = []
 if SIMS_DIR.exists():
     for file in sorted(SIMS_DIR.glob("*.html")):
         content = file.read_text(encoding="utf-8", errors="ignore")
         match = re.search(r"<title>(.*?)</title>", content, re.IGNORECASE | re.DOTALL)
         title = match.group(1).strip() if match else file.stem
-        # HTMLエスケープ（安全な表示のため）
-        safe_title = html_lib.escape(title)
-        safe_stem = html_lib.escape(file.stem)
-        href = f"sims/{file.name}"
 
-        # ファイル名から学年などのタグを自動抽出（例: "2年_オームの法則" -> "2年"）
-        badge = "シミュレーション"
-        if "_" in file.stem:
-            badge = html_lib.escape(file.stem.split("_")[0])
+        stem = file.stem
+        parts = stem.split("_")
+
+        # ファイル名とタイトルの両方から学年・分野を判定
+        grade = detect_grade(stem)
+        if grade == "その他":
+            grade = detect_grade(title)
+
+        field = detect_field(stem)
+        if field == "その他":
+            field = detect_field(title)
+
+        # カード下部に表示する単元・サブ情報
+        unit_text = parts[1] if len(parts) >= 3 else stem
+        safe_title = html_lib.escape(title)
+        safe_unit = html_lib.escape(unit_text)
+        safe_stem = html_lib.escape(stem)
+        bg_color, fg_color = FIELD_COLORS.get(field, FIELD_COLORS["その他"])
 
         items.append({
             "title": safe_title,
+            "unit": safe_unit,
             "stem": safe_stem,
-            "href": href,
-            "badge": badge,
-            "search": f"{safe_title} {safe_stem}".lower()
+            "href": f"sims/{file.name}",
+            "grade": grade,
+            "field": field,
+            "bg": bg_color,
+            "fg": fg_color,
+            "search": f"{safe_title} {safe_stem} {grade} {field}".lower(),
         })
 
 cards_html = ""
 for item in items:
     cards_html += f"""
-        <a class="card" href="{item['href']}" data-search="{item['search']}">
+        <a class="card" href="{item['href']}" data-grade="{item['grade']}" data-field="{item['field']}" data-search="{item['search']}">
             <div class="card-top">
-                <span class="badge">{item['badge']}</span>
+                <div class="badges">
+                    <span class="badge grade-badge">{item['grade']}</span>
+                    <span class="badge field-badge" style="background:{item['bg']};color:{item['fg']};">{item['field']}</span>
+                </div>
                 <span class="arrow" aria-hidden="true">→</span>
             </div>
             <h2 class="card-title">{item['title']}</h2>
-            <p class="card-meta">{item['stem']}</p>
+            <p class="card-meta">{item['unit']}</p>
         </a>
     """
 
@@ -63,7 +109,6 @@ html = f"""<!DOCTYPE html>
     --text: #0f172a;
     --text-muted: #64748b;
     --primary: #2563eb;
-    --primary-soft: #eff6ff;
     --border: #e2e8f0;
     --shadow: 0 4px 6px -1px rgba(15, 23, 42, 0.04), 0 2px 4px -2px rgba(15, 23, 42, 0.03);
     --shadow-hover: 0 12px 24px -6px rgba(37, 99, 235, 0.14), 0 4px 8px -4px rgba(15, 23, 42, 0.06);
@@ -85,14 +130,11 @@ html = f"""<!DOCTYPE html>
   .hero {{
     background: linear-gradient(135deg, #1e3a8a 0%, #2563eb 55%, #0ea5e9 100%);
     color: #fff;
-    padding: 56px 24px 64px;
+    padding: 52px 24px 64px;
     text-align: center;
   }}
 
-  .hero-inner {{
-    max-width: 720px;
-    margin: 0 auto;
-  }}
+  .hero-inner {{ max-width: 720px; margin: 0 auto; }}
 
   .hero-pill {{
     display: inline-block;
@@ -103,14 +145,14 @@ html = f"""<!DOCTYPE html>
     font-size: 0.8rem;
     font-weight: 500;
     letter-spacing: 0.04em;
-    margin-bottom: 16px;
+    margin-bottom: 14px;
   }}
 
   .hero h1 {{
-    font-size: clamp(1.75rem, 4vw, 2.5rem);
+    font-size: clamp(1.75rem, 4vw, 2.4rem);
     font-weight: 700;
     letter-spacing: -0.02em;
-    margin-bottom: 10px;
+    margin-bottom: 8px;
   }}
 
   .hero p {{
@@ -121,7 +163,7 @@ html = f"""<!DOCTYPE html>
   .container {{
     max-width: 1040px;
     width: 100%;
-    margin: -28px auto 0;
+    margin: -30px auto 0;
     padding: 0 20px 64px;
     flex: 1;
   }}
@@ -130,13 +172,19 @@ html = f"""<!DOCTYPE html>
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: 16px;
-    padding: 12px 16px;
+    padding: 16px;
+    box-shadow: 0 8px 20px -8px rgba(15, 23, 42, 0.08);
+    margin-bottom: 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }}
+
+  .search-row {{
     display: flex;
     align-items: center;
     gap: 12px;
     flex-wrap: wrap;
-    box-shadow: 0 8px 20px -8px rgba(15, 23, 42, 0.08);
-    margin-bottom: 28px;
   }}
 
   .search-wrap {{
@@ -178,8 +226,53 @@ html = f"""<!DOCTYPE html>
     font-size: 0.85rem;
     font-weight: 500;
     color: var(--text-muted);
-    padding: 0 8px;
+    padding: 0 4px;
     white-space: nowrap;
+  }}
+
+  .filter-row {{
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 20px;
+    align-items: center;
+  }}
+
+  .filter-group {{
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+  }}
+
+  .filter-label {{
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: var(--text-muted);
+    margin-right: 4px;
+  }}
+
+  .chip {{
+    border: 1px solid var(--border);
+    background: #fff;
+    color: var(--text-muted);
+    font-size: 0.82rem;
+    font-weight: 500;
+    padding: 5px 12px;
+    border-radius: 999px;
+    cursor: pointer;
+    font-family: inherit;
+    transition: all 0.15s ease;
+  }}
+
+  .chip:hover {{
+    border-color: #cbd5e1;
+    color: var(--text);
+  }}
+
+  .chip.active {{
+    background: var(--primary);
+    border-color: var(--primary);
+    color: #fff;
   }}
 
   .grid {{
@@ -214,14 +307,23 @@ html = f"""<!DOCTYPE html>
     margin-bottom: 14px;
   }}
 
+  .badges {{
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+  }}
+
   .badge {{
     display: inline-block;
-    background: var(--primary-soft);
-    color: var(--primary);
     font-size: 0.75rem;
     font-weight: 700;
-    padding: 4px 10px;
+    padding: 3px 10px;
     border-radius: 999px;
+  }}
+
+  .grade-badge {{
+    background: #f1f5f9;
+    color: #334155;
   }}
 
   .arrow {{
@@ -267,6 +369,14 @@ html = f"""<!DOCTYPE html>
     margin-top: 6px;
   }}
 
+  .no-match {{
+    display: none;
+    grid-column: 1 / -1;
+    text-align: center;
+    padding: 40px 20px;
+    color: var(--text-muted);
+  }}
+
   footer {{
     text-align: center;
     padding: 24px;
@@ -276,7 +386,6 @@ html = f"""<!DOCTYPE html>
 
   @media (max-width: 640px) {{
     .hero {{ padding: 40px 20px 52px; }}
-    .toolbar {{ padding: 10px 12px; }}
     .grid {{ grid-template-columns: 1fr; gap: 14px; }}
   }}
 </style>
@@ -292,15 +401,36 @@ html = f"""<!DOCTYPE html>
 
   <main class="container">
     <div class="toolbar">
-      <div class="search-wrap">
-        <span class="search-icon">🔍</span>
-        <input type="text" id="searchInput" placeholder="キーワードで探す（例：回路、光、2年）" autocomplete="off">
+      <div class="search-row">
+        <div class="search-wrap">
+          <span class="search-icon">🔍</span>
+          <input type="text" id="searchInput" placeholder="キーワードで探す（例：回路、光、イオン）" autocomplete="off">
+        </div>
+        <div class="count" id="countLabel">{count_text}</div>
       </div>
-      <div class="count" id="countLabel">{count_text}</div>
+
+      <div class="filter-row">
+        <div class="filter-group" id="gradeFilters">
+          <span class="filter-label">学年</span>
+          <button class="chip active" data-value="all">すべて</button>
+          <button class="chip" data-value="1年">1年</button>
+          <button class="chip" data-value="2年">2年</button>
+          <button class="chip" data-value="3年">3年</button>
+        </div>
+        <div class="filter-group" id="fieldFilters">
+          <span class="filter-label">分野</span>
+          <button class="chip active" data-value="all">すべて</button>
+          <button class="chip" data-value="物理">物理</button>
+          <button class="chip" data-value="化学">化学</button>
+          <button class="chip" data-value="生物">生物</button>
+          <button class="chip" data-value="地学">地学</button>
+        </div>
+      </div>
     </div>
 
     <div class="grid" id="cardGrid">
       {cards_html}
+      <div class="no-match" id="noMatch">条件に一致するシミュレーションが見つかりませんでした。</div>
     </div>
   </main>
 
@@ -310,17 +440,47 @@ html = f"""<!DOCTYPE html>
     const input = document.getElementById('searchInput');
     const cards = Array.from(document.querySelectorAll('.card'));
     const countLabel = document.getElementById('countLabel');
+    const noMatch = document.getElementById('noMatch');
 
-    input.addEventListener('input', () => {{
+    let selectedGrade = 'all';
+    let selectedField = 'all';
+
+    function applyFilters() {{
       const q = input.value.trim().toLowerCase();
       let visible = 0;
+
       cards.forEach(card => {{
-        const text = card.dataset.search || '';
-        const match = text.includes(q);
-        card.style.display = match ? 'flex' : 'none';
-        if (match) visible++;
+        const matchGrade = selectedGrade === 'all' || card.dataset.grade === selectedGrade;
+        const matchField = selectedField === 'all' || card.dataset.field === selectedField;
+        const matchText = (card.dataset.search || '').includes(q);
+        const show = matchGrade && matchField && matchText;
+
+        card.style.display = show ? 'flex' : 'none';
+        if (show) visible++;
       }});
+
       countLabel.textContent = `${{visible}} 件のシミュレーション`;
+      noMatch.style.display = (cards.length > 0 && visible === 0) ? 'block' : 'none';
+    }}
+
+    input.addEventListener('input', applyFilters);
+
+    document.querySelectorAll('#gradeFilters .chip').forEach(btn => {{
+      btn.addEventListener('click', () => {{
+        document.querySelectorAll('#gradeFilters .chip').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        selectedGrade = btn.dataset.value;
+        applyFilters();
+      }});
+    }});
+
+    document.querySelectorAll('#fieldFilters .chip').forEach(btn => {{
+      btn.addEventListener('click', () => {{
+        document.querySelectorAll('#fieldFilters .chip').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        selectedField = btn.dataset.value;
+        applyFilters();
+      }});
     }});
   </script>
 </body>
