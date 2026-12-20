@@ -1,0 +1,1053 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>日食と月食 3Dシミュレータ | 中学3年理科</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Three.js r128 & OrbitControls (Classic Scripts) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <!-- Google Fonts: Noto Sans JP -->
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700;900&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background-color: #050914;
+            color: #f8fafc;
+            font-family: 'Noto Sans JP', sans-serif;
+            touch-action: none;
+        }
+        #canvas-container {
+            position: absolute;
+            inset: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 1;
+        }
+        /* 3D空間ラベル */
+        .space-label {
+            position: absolute;
+            color: #ffffff;
+            font-size: 11px;
+            font-weight: 700;
+            padding: 1px 6px;
+            background: rgba(9, 14, 26, 0.78);
+            border: 1px solid rgba(255, 255, 255, 0.25);
+            border-radius: 9999px;
+            pointer-events: none;
+            transform: translate(-50%, -135%);
+            white-space: nowrap;
+            text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+            z-index: 5;
+        }
+        /* ガラス調コンパクトパネル */
+        .glass-panel {
+            background: rgba(11, 17, 32, 0.82);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            border: 1px solid rgba(148, 163, 184, 0.28);
+            box-shadow: 0 4px 16px rgba(0, 0, 0, 0.6);
+        }
+        /* タッチしやすいスライダー */
+        input[type=range] {
+            -webkit-appearance: none;
+            appearance: none;
+            background: transparent;
+            cursor: pointer;
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            background: #334155;
+            height: 6px;
+            border-radius: 3px;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            margin-top: -7px;
+            background-color: #38bdf8;
+            height: 20px;
+            width: 20px;
+            border-radius: 50%;
+            border: 2px solid #f8fafc;
+            box-shadow: 0 0 8px rgba(56, 189, 248, 0.7);
+        }
+        input[type=range]::-moz-range-track {
+            background: #334155;
+            height: 6px;
+            border-radius: 3px;
+        }
+        input[type=range]::-moz-range-thumb {
+            background-color: #38bdf8;
+            height: 18px;
+            width: 18px;
+            border-radius: 50%;
+            border: 2px solid #f8fafc;
+        }
+        @keyframes pulse-glow {
+            0%, 100% { box-shadow: 0 0 10px rgba(251, 146, 60, 0.45); }
+            50% { box-shadow: 0 0 20px rgba(251, 146, 60, 0.85); }
+        }
+        .eclipse-active {
+            animation: pulse-glow 2s infinite;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- 3Dキャンバス -->
+    <div id="canvas-container"></div>
+
+    <!-- 3Dラベルオーバーレイ -->
+    <div id="labels-container" class="pointer-events-none absolute inset-0 overflow-hidden z-10">
+        <div id="label-sun" class="space-label text-amber-300 border-amber-400/50">太陽</div>
+        <div id="label-earth" class="space-label text-sky-300 border-sky-400/50">地球</div>
+        <div id="label-moon" class="space-label text-slate-200 border-slate-300/50">月</div>
+        <div id="label-earth-umbra" class="space-label text-[10px] text-rose-200 border-rose-400/40">地球の本影</div>
+        <div id="label-moon-umbra" class="space-label text-[10px] text-amber-200 border-amber-400/40">月の本影</div>
+    </div>
+
+    <!-- 左上：極小コンパクト状態カード -->
+    <div class="absolute top-2 left-2 z-20 pointer-events-auto max-w-[210px] sm:max-w-[240px]">
+        <div class="glass-panel rounded-xl px-2.5 py-2 leading-tight">
+            <div class="flex items-center justify-between gap-2 mb-1">
+                <span class="text-[10px] font-bold tracking-wider text-sky-400">中3理科：日食・月食</span>
+                <span id="phase-angle-display" class="text-[10px] font-mono text-slate-300 bg-slate-800/90 px-1.5 py-0.5 rounded">0°</span>
+            </div>
+            <div id="phenomenon-badge" class="rounded-lg px-2 py-1 text-center bg-slate-800/90 border border-slate-600/80 transition-all duration-300">
+                <div id="phenomenon-title" class="text-sm font-black text-white">新月（食なし）</div>
+                <div id="phenomenon-desc" class="text-[10px] text-slate-300 leading-tight mt-0.5">影がずれています。</div>
+            </div>
+            <div class="mt-1.5 flex items-center gap-2 bg-slate-900/60 rounded-lg px-1.5 py-1 border border-slate-700/50">
+                <canvas id="moon-phase-canvas" width="40" height="40" class="w-7 h-7 rounded-full bg-slate-950 border border-slate-700 shrink-0"></canvas>
+                <div class="min-w-0 flex-1">
+                    <div id="moon-phase-name" class="text-[11px] font-bold text-amber-100 truncate">新月</div>
+                    <div id="node-status" class="text-[9px] text-sky-300 truncate">軌道の傾き: ON（約5°）</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 右上：コンパクト視点切替ボタン & 軌道の傾きトグル -->
+    <div class="absolute top-2 right-2 z-20 flex flex-col items-end gap-1.5 pointer-events-auto">
+        <div class="glass-panel rounded-xl p-1 flex items-center gap-1">
+            <button type="button" onclick="setCameraPreset('overview')" id="btn-cam-overview" class="cam-btn text-[11px] font-bold py-1.5 px-2 rounded-lg bg-sky-600 text-white border border-sky-400 transition active:scale-95">上から</button>
+            <button type="button" onclick="setCameraPreset('earth')" id="btn-cam-earth" class="cam-btn text-[11px] font-bold py-1.5 px-2 rounded-lg bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-slate-600/70 transition active:scale-95">地球近く</button>
+            <button type="button" onclick="setCameraPreset('moon')" id="btn-cam-moon" class="cam-btn text-[11px] font-bold py-1.5 px-2 rounded-lg bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-slate-600/70 transition active:scale-95">月近く</button>
+            <button type="button" onclick="setCameraPreset('side')" id="btn-cam-side" class="cam-btn text-[11px] font-bold py-1.5 px-2 rounded-lg bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-slate-600/70 transition active:scale-95">横から</button>
+        </div>
+
+        <label class="glass-panel rounded-xl px-2.5 py-1 flex items-center gap-2 cursor-pointer text-[11px] font-bold text-sky-200">
+            <span>軌道の傾き 約5°</span>
+            <input type="checkbox" id="toggle-tilt" class="accent-sky-400 w-4 h-4 cursor-pointer" checked>
+        </label>
+
+        <!-- 教員用コンテンツ表示切替チェックボックス（デフォルトOFF） -->
+        <label class="glass-panel rounded-xl px-2.5 py-1 flex items-center gap-2 cursor-pointer text-[11px] font-bold text-amber-200">
+            <span>教員用を表示</span>
+            <input type="checkbox" id="toggle-teacher" class="accent-amber-400 w-4 h-4 cursor-pointer">
+        </label>
+
+        <!-- 先生向け発展・確認用：食の季節（交点の位置）スライダー -->
+        <div id="teacher-panel" class="hidden glass-panel rounded-xl px-2.5 py-1.5 flex flex-col gap-1 w-[178px]">
+            <div class="flex items-center justify-between text-[10px] font-bold">
+                <span class="text-amber-300">食の季節（交点）</span>
+                <span id="node-yaw-val" class="font-mono text-sky-300">0°</span>
+            </div>
+            <input type="range" id="node-yaw-slider" min="0" max="360" step="1" value="0" class="w-full">
+            <div class="text-[9px] text-slate-400 leading-tight">先生用：0°/180°で食の季節</div>
+        </div>
+    </div>
+
+    <!-- 左下：軽量2D Canvas PiP（地球からの見え方） -->
+    <div id="pip-container" class="absolute bottom-14 sm:bottom-2 left-2 z-20 glass-panel rounded-xl p-1.5 pointer-events-auto">
+        <div class="flex items-center justify-between px-0.5 mb-0.5 gap-2">
+            <span class="text-[10px] font-bold text-amber-300">地球からの見え方</span>
+            <span id="pip-label" class="text-[9px] text-slate-400">太陽方向</span>
+        </div>
+        <div class="relative rounded-lg overflow-hidden border border-slate-600/80 bg-black w-[112px] h-[112px] sm:w-[136px] sm:h-[136px]">
+            <canvas id="pip-canvas" width="180" height="180" class="w-full h-full block"></canvas>
+            <div id="pip-overlay-text" class="absolute bottom-0.5 left-0 right-0 text-center text-[9px] font-bold text-white drop-shadow-[0_1px_2px_rgba(0,0,0,1)] pointer-events-none leading-tight px-0.5"></div>
+        </div>
+    </div>
+
+    <!-- 下部：スリムな1行コントロールバー -->
+    <div class="absolute bottom-2 left-2 right-2 sm:left-[158px] sm:right-2 z-30 pointer-events-auto flex justify-center">
+        <div class="glass-panel rounded-xl px-2.5 py-1.5 w-full max-w-[760px] flex items-center gap-2">
+            <!-- 再生 / 一時停止 -->
+            <button type="button" id="play-pause-btn" class="shrink-0 py-1.5 px-2.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-bold text-[11px] flex items-center gap-1 shadow transition active:scale-95">
+                <svg id="icon-play" class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clip-rule="evenodd"></path></svg>
+                <svg id="icon-pause" class="w-3.5 h-3.5 hidden" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zM7 8a1 1 0 012 0v4a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v4a1 1 0 102 0V8a1 1 0 00-1-1z" clip-rule="evenodd"></path></svg>
+                <span id="play-pause-text">再生</span>
+            </button>
+
+            <!-- 月の公転位置スライダー -->
+            <div class="flex-1 min-w-[90px] flex items-center gap-1.5">
+                <span class="text-[10px] font-bold text-slate-300 shrink-0 hidden md:inline">月の角度</span>
+                <input type="range" id="moon-angle-slider" min="0" max="360" step="0.5" value="0" class="w-full">
+                <span id="slider-moon-val" class="text-[10px] font-mono text-sky-300 font-bold w-8 text-right shrink-0">0°</span>
+            </div>
+
+            <!-- クイックジャンプ -->
+            <div class="flex items-center gap-1 shrink-0">
+                <button type="button" onclick="jumpTo('solar')" class="py-1.5 px-2 rounded-lg bg-amber-600/90 hover:bg-amber-500 text-white font-bold text-[11px] border border-amber-400/60 transition active:scale-95">
+                    日食
+                </button>
+                <button type="button" onclick="jumpTo('normalNew')" class="py-1.5 px-2 rounded-lg bg-cyan-700/90 hover:bg-cyan-600 text-white font-bold text-[11px] border border-cyan-400/60 transition active:scale-95 whitespace-nowrap">
+                    通常の新月
+                </button>
+                <button type="button" onclick="jumpTo('lunar')" class="py-1.5 px-2 rounded-lg bg-rose-600/90 hover:bg-rose-500 text-white font-bold text-[11px] border border-rose-400/60 transition active:scale-95">
+                    月食
+                </button>
+                <button type="button" onclick="jumpTo('normalFull')" class="py-1.5 px-2 rounded-lg bg-indigo-600/90 hover:bg-indigo-500 text-white font-bold text-[11px] border border-indigo-400/60 transition active:scale-95 whitespace-nowrap">
+                    通常の満月
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // エラー表示用ボックス（alert不使用）
+        function showErrorBanner(msg) {
+            console.error(msg);
+            const existing = document.getElementById('error-banner');
+            if (existing) {
+                existing.textContent = msg;
+                return;
+            }
+            const div = document.createElement('div');
+            div.id = 'error-banner';
+            div.className = 'fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-50 bg-rose-900/95 border border-rose-400 text-white text-sm px-4 py-3 rounded-xl shadow-xl max-w-[90vw]';
+            div.textContent = msg;
+            document.body.appendChild(div);
+        }
+
+        // ============================================================
+        // 1. シミュレーション定数と状態（タブレット画面に収まるデフォルメ距離）
+        // ============================================================
+        const SIM = {
+            sunRadius: 5.0,
+            earthRadius: 2.2,
+            moonRadius: 0.78,
+            moonOrbitRadius: 8.2,
+            sunDistance: 21.0,
+
+            // 太陽を左側(-X)に固定するため earthOrbitDeg = 180° を基準に
+            moonAngleDeg: 0,       // 0°=新月（太陽側）, 180°=満月（地球の影側）
+            earthOrbitDeg: 180,
+            isTiltEnabled: true,
+            visualTiltRad: 0,      // init時にTHREE.MathUtilsで設定
+            nodeYawDeg: 0,         // 0°=食の季節(X軸が交線), 90°=通常月(Z軸が交線→満月時に影から外れる)
+
+            isPlaying: false,
+            speed: 1.0,
+            currentCamPreset: 'overview'
+        };
+
+        // Three.js グローバル変数
+        let scene, camera, renderer, controls;
+        let sunGroup, sunMesh, earthSystem, earthTiltGroup, earthMesh;
+        let moonOrbitPlane, moonOrbitLine, moonMesh, eclipticPlaneLine;
+        let earthUmbra, earthPenumbra, moonUmbra, moonPenumbra;
+        let solarEclipseSpotGroup;
+        let moonPhaseCtx, pipCtx;
+
+        // ============================================================
+        // 2. プロシージャル CanvasTexture 生成（CORSエラー回避）
+        // ============================================================
+        function createSunGlowTexture() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 256;
+            canvas.height = 256;
+            const ctx = canvas.getContext('2d');
+            const grad = ctx.createRadialGradient(128, 128, 12, 128, 128, 128);
+            grad.addColorStop(0, 'rgba(255, 255, 220, 1)');
+            grad.addColorStop(0.3, 'rgba(255, 200, 70, 0.85)');
+            grad.addColorStop(0.6, 'rgba(255, 120, 20, 0.3)');
+            grad.addColorStop(1, 'rgba(255, 70, 0, 0)');
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, 256, 256);
+            return new THREE.CanvasTexture(canvas);
+        }
+
+        function createEarthTexture() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 512;
+            canvas.height = 256;
+            const ctx = canvas.getContext('2d');
+
+            ctx.fillStyle = '#0369a1';
+            ctx.fillRect(0, 0, 512, 256);
+
+            ctx.fillStyle = '#22c55e';
+            const blob = (x, y, rx, ry, rot) => {
+                ctx.save();
+                ctx.translate(x, y);
+                ctx.rotate(rot);
+                ctx.beginPath();
+                ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            };
+            blob(300, 85, 65, 32, 0.1);
+            blob(270, 145, 32, 42, -0.2);
+            blob(110, 80, 38, 28, -0.3);
+            blob(145, 165, 22, 38, 0.25);
+            blob(410, 175, 25, 18, 0.1);
+
+            ctx.fillStyle = '#86efac';
+            blob(395, 92, 6, 12, 0.4);
+
+            // 極冠
+            ctx.fillStyle = '#f1f5f9';
+            ctx.fillRect(0, 0, 512, 18);
+            ctx.fillRect(0, 238, 512, 18);
+
+            // 赤道と緯線・経線
+            ctx.strokeStyle = 'rgba(251, 191, 36, 0.55)';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(0, 128);
+            ctx.lineTo(512, 128);
+            ctx.stroke();
+
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.18)';
+            ctx.lineWidth = 1;
+            for (let y = 32; y < 256; y += 32) {
+                if (y === 128) continue;
+                ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(512, y); ctx.stroke();
+            }
+            for (let x = 0; x < 512; x += 42.66) {
+                ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 256); ctx.stroke();
+            }
+
+            return new THREE.CanvasTexture(canvas);
+        }
+
+        function createMoonTexture() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 256;
+            canvas.height = 128;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#cbd5e1';
+            ctx.fillRect(0, 0, 256, 128);
+
+            for (let i = 0; i < 40; i++) {
+                const x = Math.random() * 256;
+                const y = Math.random() * 128;
+                const r = 3 + Math.random() * 15;
+                ctx.fillStyle = `rgba(100, 116, 139, ${0.15 + Math.random() * 0.25})`;
+                ctx.beginPath();
+                ctx.arc(x, y, r, 0, Math.PI * 2);
+                ctx.fill();
+            }
+            for (let i = 0; i < 55; i++) {
+                const x = Math.random() * 256;
+                const y = Math.random() * 128;
+                const r = 1 + Math.random() * 3.5;
+                ctx.fillStyle = 'rgba(248, 250, 252, 0.35)';
+                ctx.beginPath();
+                ctx.arc(x, y, r, 0, Math.PI * 2);
+                ctx.fill();
+            }
+            return new THREE.CanvasTexture(canvas);
+        }
+
+        // ============================================================
+        // 3. Three.js シーン初期化
+        // ============================================================
+        function initScene() {
+            const container = document.getElementById('canvas-container');
+            SIM.visualTiltRad = THREE.MathUtils.degToRad(8.5); // 視覚的に分かりやすい傾き強調
+
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x050914);
+
+            camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 1000);
+            camera.position.set(-4, 14, 38);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'default' });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+            container.appendChild(renderer.domElement);
+
+            controls = new THREE.OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.06;
+            controls.minDistance = 4;
+            controls.maxDistance = 120;
+            controls.target.set(-4, 0, 0);
+
+            // 環境光（夜側が完全に真っ暗にならないように）
+            const ambientLight = new THREE.AmbientLight(0x475569, 0.9);
+            scene.add(ambientLight);
+
+            // 星空
+            createStarField();
+
+            // 地球システム（座標原点）
+            earthSystem = new THREE.Group();
+            scene.add(earthSystem);
+
+            // 太陽（左側 -X 方向に配置）
+            sunGroup = new THREE.Group();
+            scene.add(sunGroup);
+
+            const sunGeo = new THREE.SphereGeometry(SIM.sunRadius, 32, 32);
+            const sunMat = new THREE.MeshBasicMaterial({ color: 0xffd166 });
+            sunMesh = new THREE.Mesh(sunGeo, sunMat);
+            sunGroup.add(sunMesh);
+
+            const spriteMat = new THREE.SpriteMaterial({
+                map: createSunGlowTexture(),
+                color: 0xffaa33,
+                transparent: true,
+                blending: THREE.AdditiveBlending,
+                depthWrite: false
+            });
+            const sunGlow = new THREE.Sprite(spriteMat);
+            sunGlow.scale.set(SIM.sunRadius * 4.2, SIM.sunRadius * 4.2, 1);
+            sunGroup.add(sunGlow);
+
+            // 太陽光（平行光）
+            const sunLight = new THREE.DirectionalLight(0xffffff, 2.2);
+            sunLight.position.set(-1, 0, 0); // sunGroupから地球(+X方向)を照らす
+            sunGroup.add(sunLight);
+
+            // 地球（地軸の傾き23.4°）
+            earthTiltGroup = new THREE.Group();
+            earthTiltGroup.rotation.z = THREE.MathUtils.degToRad(23.4);
+            earthSystem.add(earthTiltGroup);
+
+            const earthGeo = new THREE.SphereGeometry(SIM.earthRadius, 40, 40);
+            const earthMat = new THREE.MeshStandardMaterial({
+                map: createEarthTexture(),
+                roughness: 0.75,
+                metalness: 0.1
+            });
+            earthMesh = new THREE.Mesh(earthGeo, earthMat);
+            earthTiltGroup.add(earthMesh);
+
+            const axisGeo = new THREE.CylinderGeometry(0.07, 0.07, SIM.earthRadius * 2.8, 8);
+            const axisMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.75 });
+            earthTiltGroup.add(new THREE.Mesh(axisGeo, axisMat));
+
+            // 地球の公転軌道（黄道面）：太陽を中心にして地球を通る大きな青い円
+            const eclipticGeo = new THREE.RingGeometry(SIM.sunDistance - 0.12, SIM.sunDistance + 0.12, 160);
+            const eclipticMat = new THREE.MeshBasicMaterial({
+                color: 0x38bdf8,
+                side: THREE.DoubleSide,
+                transparent: true,
+                opacity: 0.32
+            });
+            eclipticPlaneLine = new THREE.Mesh(eclipticGeo, eclipticMat);
+            eclipticPlaneLine.rotation.x = Math.PI / 2;
+            sunGroup.add(eclipticPlaneLine);
+
+            // 月の公転面グループ（ノード軸＝X軸で傾ける）
+            moonOrbitPlane = new THREE.Group();
+            earthSystem.add(moonOrbitPlane);
+
+            const orbitCurve = new THREE.EllipseCurve(0, 0, SIM.moonOrbitRadius, SIM.moonOrbitRadius, 0, Math.PI * 2, false, 0);
+            const orbitPoints = orbitCurve.getPoints(100).map(p => new THREE.Vector3(p.x, 0, p.y));
+            const orbitGeo = new THREE.BufferGeometry().setFromPoints(orbitPoints);
+            const orbitMat = new THREE.LineBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.85 });
+            moonOrbitLine = new THREE.Line(orbitGeo, orbitMat);
+            moonOrbitPlane.add(moonOrbitLine);
+
+            // 月メッシュ
+            const moonGeo = new THREE.SphereGeometry(SIM.moonRadius, 32, 32);
+            const moonMat = new THREE.MeshStandardMaterial({
+                map: createMoonTexture(),
+                roughness: 0.9,
+                metalness: 0.05
+            });
+            moonMesh = new THREE.Mesh(moonGeo, moonMat);
+            moonOrbitPlane.add(moonMesh);
+
+            // 影コーン（本影・半影）
+            createShadowMeshes();
+
+            updateSimulation();
+        }
+
+        function createStarField() {
+            const count = 1400;
+            const positions = new Float32Array(count * 3);
+            for (let i = 0; i < count; i++) {
+                const r = 160 + Math.random() * 180;
+                const theta = Math.random() * Math.PI * 2;
+                const phi = Math.acos(2 * Math.random() - 1);
+                positions[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+                positions[i * 3 + 1] = r * Math.sin(phi) * Math.sin(theta);
+                positions[i * 3 + 2] = r * Math.cos(phi);
+            }
+            const geo = new THREE.BufferGeometry();
+            geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+            const mat = new THREE.PointsMaterial({ color: 0xffffff, size: 1.0, transparent: true, opacity: 0.78 });
+            scene.add(new THREE.Points(geo, mat));
+        }
+
+        function createShadowMeshes() {
+            // 地球の本影（濃い黒の円錐）
+            const eUmbraLen = 17;
+            const eUmbraGeo = new THREE.CylinderGeometry(SIM.earthRadius * 0.96, 0.75, eUmbraLen, 32, 1, true);
+            eUmbraGeo.translate(0, -eUmbraLen / 2, 0);
+            earthUmbra = new THREE.Mesh(eUmbraGeo, new THREE.MeshBasicMaterial({
+                color: 0x05080f,
+                transparent: true,
+                opacity: 0.72,
+                side: THREE.DoubleSide,
+                depthWrite: false
+            }));
+            scene.add(earthUmbra);
+
+            // 地球の半影（薄い灰色の円錐）
+            const ePenLen = 18;
+            const ePenGeo = new THREE.CylinderGeometry(SIM.earthRadius * 0.98, SIM.earthRadius * 1.85, ePenLen, 32, 1, true);
+            ePenGeo.translate(0, -ePenLen / 2, 0);
+            earthPenumbra = new THREE.Mesh(ePenGeo, new THREE.MeshBasicMaterial({
+                color: 0x64748b,
+                transparent: true,
+                opacity: 0.22,
+                side: THREE.DoubleSide,
+                depthWrite: false
+            }));
+            scene.add(earthPenumbra);
+
+            // 月の本影
+            const mUmbraLen = SIM.moonOrbitRadius + 2.0;
+            const mUmbraGeo = new THREE.CylinderGeometry(SIM.moonRadius * 0.96, 0.18, mUmbraLen, 24, 1, true);
+            mUmbraGeo.translate(0, -mUmbraLen / 2, 0);
+            moonUmbra = new THREE.Mesh(mUmbraGeo, new THREE.MeshBasicMaterial({
+                color: 0x02040a,
+                transparent: true,
+                opacity: 0.8,
+                side: THREE.DoubleSide,
+                depthWrite: false
+            }));
+            scene.add(moonUmbra);
+
+            // 月の半影
+            const mPenLen = SIM.moonOrbitRadius + 2.8;
+            const mPenGeo = new THREE.CylinderGeometry(SIM.moonRadius * 0.98, SIM.moonRadius * 2.4, mPenLen, 24, 1, true);
+            mPenGeo.translate(0, -mPenLen / 2, 0);
+            moonPenumbra = new THREE.Mesh(mPenGeo, new THREE.MeshBasicMaterial({
+                color: 0x94a3b8,
+                transparent: true,
+                opacity: 0.22,
+                side: THREE.DoubleSide,
+                depthWrite: false
+            }));
+            scene.add(moonPenumbra);
+
+            // 日食時に地球表面へ投影される本影スポット（見られる狭い地域を強調）
+            solarEclipseSpotGroup = new THREE.Group();
+            const spotGeo = new THREE.CircleGeometry(0.42, 32);
+            const spotMat = new THREE.MeshBasicMaterial({
+                color: 0x030712,
+                transparent: true,
+                opacity: 0.92,
+                side: THREE.DoubleSide,
+                depthWrite: false
+            });
+            const spotDisk = new THREE.Mesh(spotGeo, spotMat);
+            solarEclipseSpotGroup.add(spotDisk);
+
+            const rimGeo = new THREE.RingGeometry(0.42, 0.56, 32);
+            const rimMat = new THREE.MeshBasicMaterial({
+                color: 0xf97316,
+                transparent: true,
+                opacity: 0.9,
+                side: THREE.DoubleSide,
+                depthWrite: false
+            });
+            const spotRim = new THREE.Mesh(rimGeo, rimMat);
+            solarEclipseSpotGroup.add(spotRim);
+
+            solarEclipseSpotGroup.visible = false;
+            scene.add(solarEclipseSpotGroup);
+        }
+
+        // ============================================================
+        // 4. 位置計算と食の判定
+        // ============================================================
+        function updateSimulation() {
+            const sunRad = THREE.MathUtils.degToRad(SIM.earthOrbitDeg);
+            const sunDir = new THREE.Vector3(Math.cos(sunRad), 0, -Math.sin(sunRad)).normalize();
+            sunGroup.position.copy(sunDir).multiplyScalar(SIM.sunDistance);
+
+            // 月の公転面の傾きと昇交点（ノード）の回転
+            // nodeYawDeg = 0° のときは満月・新月が黄道面と交わり「日食・月食」が起きる
+            // nodeYawDeg = 90° のときは満月が地球の影より上側を通過し「通常の満月（月食なし）」になる
+            moonOrbitPlane.rotation.order = 'YXZ';
+            moonOrbitPlane.rotation.y = THREE.MathUtils.degToRad(SIM.nodeYawDeg);
+            moonOrbitPlane.rotation.x = SIM.isTiltEnabled ? SIM.visualTiltRad : 0;
+
+            // 月の軌道上の位置
+            const moonRad = sunRad + THREE.MathUtils.degToRad(SIM.moonAngleDeg);
+            moonMesh.position.set(
+                Math.cos(moonRad) * SIM.moonOrbitRadius,
+                0,
+                -Math.sin(moonRad) * SIM.moonOrbitRadius
+            );
+
+            moonOrbitPlane.updateMatrixWorld(true);
+            const moonWorldPos = new THREE.Vector3();
+            moonMesh.getWorldPosition(moonWorldPos);
+
+            // 影を太陽の反対側へ向ける
+            const shadowDir = sunDir.clone().negate();
+            const quat = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, -1, 0), shadowDir);
+
+            earthUmbra.position.set(0, 0, 0);
+            earthUmbra.quaternion.copy(quat);
+            earthPenumbra.position.set(0, 0, 0);
+            earthPenumbra.quaternion.copy(quat);
+
+            moonUmbra.position.copy(moonWorldPos);
+            moonUmbra.quaternion.copy(quat);
+            moonPenumbra.position.copy(moonWorldPos);
+            moonPenumbra.quaternion.copy(quat);
+
+            // 軸からの垂直距離を計算して食を判定
+            const moonDir = moonWorldPos.clone().normalize();
+            const dotSun = moonDir.dot(sunDir);
+            const proj = moonWorldPos.clone().dot(shadowDir);
+            const perpVec = moonWorldPos.clone().sub(shadowDir.clone().multiplyScalar(proj));
+            const distFromAxis = perpVec.length();
+
+            // 地球表面に落ちる日食の本影スポット更新
+            if (dotSun > 0.94 && distFromAxis < SIM.earthRadius * 0.96) {
+                const hitZ = Math.sqrt(Math.max(0.01, SIM.earthRadius * SIM.earthRadius - distFromAxis * distFromAxis));
+                const hitPoint = sunDir.clone().multiplyScalar(hitZ).add(perpVec);
+                const normal = hitPoint.clone().normalize();
+                solarEclipseSpotGroup.position.copy(normal).multiplyScalar(SIM.earthRadius + 0.04);
+                solarEclipseSpotGroup.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), normal);
+                solarEclipseSpotGroup.visible = true;
+            } else {
+                solarEclipseSpotGroup.visible = false;
+            }
+
+            evaluateEclipseAndUI(dotSun, distFromAxis);
+            drawMoonPhase2D(SIM.moonAngleDeg);
+            drawPipView(sunDir, moonDir);
+        }
+
+        function evaluateEclipseAndUI(dotSun, distFromAxis) {
+            const titleEl = document.getElementById('phenomenon-title');
+            const descEl = document.getElementById('phenomenon-desc');
+            const badgeEl = document.getElementById('phenomenon-badge');
+            const phaseNameEl = document.getElementById('moon-phase-name');
+            const angleDisplayEl = document.getElementById('phase-angle-display');
+            const nodeStatusEl = document.getElementById('node-status');
+
+            const normAngle = ((SIM.moonAngleDeg % 360) + 360) % 360;
+            angleDisplayEl.textContent = `${Math.round(normAngle)}°`;
+            nodeStatusEl.textContent = SIM.isTiltEnabled ? '軌道の傾き: ON（約5°）' : '軌道の傾き: OFF（同一平面）';
+
+            let phaseName = '';
+            if (normAngle < 15 || normAngle > 345) phaseName = '新月';
+            else if (normAngle < 75) phaseName = '三日月';
+            else if (normAngle <= 105) phaseName = '上弦の月';
+            else if (normAngle < 165) phaseName = '十三夜';
+            else if (normAngle <= 195) phaseName = '満月';
+            else if (normAngle < 255) phaseName = '更待月';
+            else if (normAngle <= 285) phaseName = '下弦の月';
+            else phaseName = '有明の月';
+            phaseNameEl.textContent = phaseName;
+
+            badgeEl.classList.remove(
+                'eclipse-active', 'bg-amber-900/90', 'border-amber-400',
+                'bg-rose-900/90', 'border-rose-400', 'bg-slate-800/90', 'border-slate-600/80'
+            );
+
+            // 日食側（新月付近）
+            if (dotSun > 0.96) {
+                moonMesh.material.color.setHex(0xffffff);
+                moonMesh.material.emissive.setHex(0x000000);
+                if (distFromAxis < 0.65) {
+                    titleEl.textContent = '皆既日食';
+                    descEl.textContent = '月の本影が地球の狭い地域に落ち太陽を隠します';
+                    badgeEl.classList.add('eclipse-active', 'bg-amber-900/90', 'border-amber-400');
+                } else if (distFromAxis < 1.8) {
+                    titleEl.textContent = '部分日食';
+                    descEl.textContent = '月の半影がかかり太陽が欠けます';
+                    badgeEl.classList.add('eclipse-active', 'bg-amber-900/90', 'border-amber-400');
+                } else {
+                    titleEl.textContent = '新月（日食なし）';
+                    descEl.textContent = '上から見ると一直線だが、軌道の傾き(約5°)で影が地球から外れるため日食にならない';
+                    badgeEl.classList.add('bg-slate-800/90', 'border-slate-600/80');
+                }
+            }
+            // 月食側（満月付近）
+            else if (dotSun < -0.96) {
+                if (distFromAxis < 1.05) {
+                    // 皆既月食：3Dの月も赤銅色にする
+                    moonMesh.material.color.setHex(0xc2410c);
+                    moonMesh.material.emissive.setHex(0x431407);
+                    titleEl.textContent = '皆既月食';
+                    descEl.textContent = '地球の本影に入り赤銅色に見えます';
+                    badgeEl.classList.add('eclipse-active', 'bg-rose-900/90', 'border-rose-400');
+                } else if (distFromAxis < 2.05) {
+                    moonMesh.material.color.setHex(0xfde68a);
+                    moonMesh.material.emissive.setHex(0x271005);
+                    titleEl.textContent = '部分月食';
+                    descEl.textContent = '月の一部が地球の影に入ります';
+                    badgeEl.classList.add('eclipse-active', 'bg-rose-900/90', 'border-rose-400');
+                } else {
+                    moonMesh.material.color.setHex(0xffffff);
+                    moonMesh.material.emissive.setHex(0x000000);
+                    titleEl.textContent = '満月（月食なし）';
+                    descEl.textContent = '上から見ると一直線だが、軌道の傾き(約5°)で地球の影より上を通るため月食にならない';
+                    badgeEl.classList.add('bg-slate-800/90', 'border-slate-600/80');
+                }
+            } else {
+                moonMesh.material.color.setHex(0xffffff);
+                moonMesh.material.emissive.setHex(0x000000);
+                titleEl.textContent = phaseName;
+                descEl.textContent = '通常の月の満ち欠けです';
+                badgeEl.classList.add('bg-slate-800/90', 'border-slate-600/80');
+            }
+        }
+
+        // ============================================================
+        // 5. 軽量2Dキャンバス（月の満ち欠け & 地球からの見え方PiP）
+        // ============================================================
+        function drawMoonPhase2D(angleDeg) {
+            const ctx = moonPhaseCtx;
+            const w = 40, h = 40, r = 16, cx = 20, cy = 20;
+            ctx.clearRect(0, 0, w, h);
+
+            ctx.fillStyle = '#0f172a';
+            ctx.beginPath();
+            ctx.arc(cx, cy, r, 0, Math.PI * 2);
+            ctx.fill();
+
+            const rad = THREE.MathUtils.degToRad(((angleDeg % 360) + 360) % 360);
+            const isWaxing = rad < Math.PI;
+            const cosVal = Math.cos(rad);
+
+            ctx.fillStyle = '#fef08a';
+            ctx.beginPath();
+            ctx.arc(cx, cy, r, -Math.PI / 2, Math.PI / 2, !isWaxing);
+            ctx.ellipse(cx, cy, r * Math.abs(cosVal), r, 0, Math.PI / 2, -Math.PI / 2, isWaxing ? cosVal > 0 : cosVal < 0);
+            ctx.fill();
+        }
+
+        function drawPipView(sunDir, moonDir) {
+            const ctx = pipCtx;
+            const w = 180, h = 180, cx = 90, cy = 90;
+            const pipLabel = document.getElementById('pip-label');
+            const pipOverlay = document.getElementById('pip-overlay-text');
+
+            ctx.fillStyle = '#020617';
+            ctx.fillRect(0, 0, w, h);
+
+            ctx.fillStyle = 'rgba(255,255,255,0.4)';
+            for (let i = 0; i < 14; i++) {
+                ctx.fillRect((i * 41) % w, (i * 67) % h, 1.5, 1.5);
+            }
+
+            const dot = moonDir.dot(sunDir);
+            const up = new THREE.Vector3(0, 1, 0);
+
+            if (dot >= 0) {
+                pipLabel.textContent = '太陽方向';
+                const right = new THREE.Vector3().crossVectors(sunDir, up).normalize();
+
+                const sunR = 38;
+                const grad = ctx.createRadialGradient(cx, cy, sunR * 0.6, cx, cy, sunR * 1.45);
+                grad.addColorStop(0, '#fef08a');
+                grad.addColorStop(0.5, '#f59e0b');
+                grad.addColorStop(1, 'rgba(245, 158, 11, 0)');
+                ctx.fillStyle = grad;
+                ctx.beginPath();
+                ctx.arc(cx, cy, sunR * 1.45, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = '#fef9c3';
+                ctx.beginPath();
+                ctx.arc(cx, cy, sunR, 0, Math.PI * 2);
+                ctx.fill();
+
+                const offsetX = moonDir.dot(right) * 260;
+                const offsetY = -moonDir.dot(up) * 260;
+                const dist = Math.hypot(offsetX, offsetY);
+
+                if (dist < 150) {
+                    ctx.fillStyle = '#09090b';
+                    ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+                    ctx.lineWidth = 1.5;
+                    ctx.beginPath();
+                    ctx.arc(cx + offsetX, cy + offsetY, sunR * 1.02, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.stroke();
+
+                    if (dist < 14) pipOverlay.textContent = '皆既日食';
+                    else if (dist < sunR * 2) pipOverlay.textContent = '部分日食';
+                    else pipOverlay.textContent = '太陽からずれ';
+                } else {
+                    pipOverlay.textContent = '月は枠外';
+                }
+            } else {
+                pipLabel.textContent = '影の方向';
+                const shadowDir = sunDir.clone().negate();
+                const right = new THREE.Vector3().crossVectors(shadowDir, up).normalize();
+
+                // 半影
+                ctx.fillStyle = 'rgba(71, 85, 105, 0.35)';
+                ctx.beginPath();
+                ctx.arc(cx, cy, 72, 0, Math.PI * 2);
+                ctx.fill();
+
+                // 本影
+                ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+                ctx.strokeStyle = 'rgba(244, 63, 94, 0.55)';
+                ctx.lineWidth = 1.5;
+                ctx.setLineDash([4, 4]);
+                ctx.beginPath();
+                ctx.arc(cx, cy, 46, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+                ctx.setLineDash([]);
+
+                const offsetX = moonDir.dot(right) * 260;
+                const offsetY = -moonDir.dot(up) * 260;
+                const moonR = 22;
+                const dist = Math.hypot(offsetX, offsetY);
+
+                if (dist < 130) {
+                    let moonColor = '#fef08a';
+                    if (dist < 42) {
+                        moonColor = '#c2410c'; // 赤銅色
+                        pipOverlay.textContent = '皆既月食(赤銅色)';
+                    } else if (dist < 68) {
+                        moonColor = '#e2e8f0';
+                        pipOverlay.textContent = '部分月食';
+                    } else {
+                        pipOverlay.textContent = '影からずれ';
+                    }
+
+                    ctx.save();
+                    ctx.beginPath();
+                    ctx.arc(cx + offsetX, cy + offsetY, moonR, 0, Math.PI * 2);
+                    ctx.clip();
+
+                    ctx.fillStyle = moonColor;
+                    ctx.fillRect(cx + offsetX - moonR, cy + offsetY - moonR, moonR * 2, moonR * 2);
+
+                    if (dist >= 16 && dist < 68) {
+                        ctx.fillStyle = 'rgba(120, 20, 10, 0.78)';
+                        ctx.beginPath();
+                        ctx.arc(cx, cy, 46, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+                    ctx.restore();
+                } else {
+                    pipOverlay.textContent = '月は枠外';
+                }
+            }
+        }
+
+        // ============================================================
+        // 6. カメラプリセットとクイックジャンプ
+        // ============================================================
+        window.setCameraPreset = function(preset) {
+            SIM.currentCamPreset = preset;
+            document.querySelectorAll('.cam-btn').forEach(btn => {
+                btn.classList.remove('bg-sky-600', 'text-white', 'border-sky-400');
+                btn.classList.add('bg-slate-800/90', 'text-slate-200', 'border-slate-600/70');
+            });
+            const activeBtn = document.getElementById(`btn-cam-${preset}`);
+            if (activeBtn) {
+                activeBtn.classList.remove('bg-slate-800/90', 'text-slate-200', 'border-slate-600/70');
+                activeBtn.classList.add('bg-sky-600', 'text-white', 'border-sky-400');
+            }
+
+            const moonWorldPos = new THREE.Vector3();
+            moonMesh.getWorldPosition(moonWorldPos);
+
+            if (preset === 'overview') {
+                controls.target.set(-4, 0, 0);
+                camera.position.set(-4, 14, 38);
+            } else if (preset === 'earth') {
+                controls.target.set(0, 0, 0);
+                camera.position.set(6, 5, 13);
+            } else if (preset === 'moon') {
+                controls.target.copy(moonWorldPos);
+                camera.position.copy(moonWorldPos).add(new THREE.Vector3(3.5, 2.5, 6.5));
+            } else if (preset === 'side') {
+                controls.target.set(-2, 0, 0);
+                camera.position.set(-2, 0, 32);
+            }
+            controls.update();
+        };
+
+        window.jumpTo = function(target) {
+            if (target === 'solar') {
+                SIM.earthOrbitDeg = 180;
+                SIM.moonAngleDeg = 0;
+                SIM.nodeYawDeg = 0;
+            } else if (target === 'normalNew') {
+                // 傾きをONにして、新月でも月の影が地球の上側（または下側）に外れる配置へ
+                SIM.isTiltEnabled = true;
+                document.getElementById('toggle-tilt').checked = true;
+                SIM.earthOrbitDeg = 180;
+                SIM.moonAngleDeg = 0;
+                SIM.nodeYawDeg = 90;
+                setCameraPreset('side');
+            } else if (target === 'lunar') {
+                SIM.earthOrbitDeg = 180;
+                SIM.moonAngleDeg = 180;
+                SIM.nodeYawDeg = 0;
+            } else if (target === 'normalFull') {
+                // 傾きをONにして、満月が地球の影の上側を通り抜ける配置へ
+                SIM.isTiltEnabled = true;
+                document.getElementById('toggle-tilt').checked = true;
+                SIM.earthOrbitDeg = 180;
+                SIM.moonAngleDeg = 180;
+                SIM.nodeYawDeg = 90;
+                // 横からの視点へ切り替えて影とのズレを分かりやすくする
+                setCameraPreset('side');
+            }
+            syncSliders();
+            updateSimulation();
+        };
+
+        function syncSliders() {
+            const normMoon = ((SIM.moonAngleDeg % 360) + 360) % 360;
+            document.getElementById('moon-angle-slider').value = normMoon;
+            document.getElementById('slider-moon-val').textContent = `${Math.round(normMoon)}°`;
+
+            const normNode = ((SIM.nodeYawDeg % 360) + 360) % 360;
+            const nodeSlider = document.getElementById('node-yaw-slider');
+            const nodeVal = document.getElementById('node-yaw-val');
+            if (nodeSlider) nodeSlider.value = normNode;
+            if (nodeVal) nodeVal.textContent = `${Math.round(normNode)}°`;
+        }
+
+        // ============================================================
+        // 7. 3Dラベル位置更新
+        // ============================================================
+        function updateLabels() {
+            const projectToScreen = (worldPos, elId, yOffset) => {
+                const el = document.getElementById(elId);
+                if (!el) return;
+                const pos = worldPos.clone();
+                pos.y += yOffset;
+                pos.project(camera);
+                if (pos.z > 1) {
+                    el.style.opacity = '0';
+                    return;
+                }
+                const x = (pos.x * 0.5 + 0.5) * window.innerWidth;
+                const y = (-pos.y * 0.5 + 0.5) * window.innerHeight;
+                el.style.left = `${x}px`;
+                el.style.top = `${y}px`;
+                el.style.opacity = '1';
+            };
+
+            projectToScreen(sunGroup.position, 'label-sun', SIM.sunRadius + 1.0);
+            projectToScreen(new THREE.Vector3(0, 0, 0), 'label-earth', SIM.earthRadius + 0.9);
+
+            const moonPos = new THREE.Vector3();
+            moonMesh.getWorldPosition(moonPos);
+            projectToScreen(moonPos, 'label-moon', SIM.moonRadius + 0.65);
+
+            const sunRad = THREE.MathUtils.degToRad(SIM.earthOrbitDeg);
+            const shadowDir = new THREE.Vector3(-Math.cos(sunRad), 0, Math.sin(sunRad)).normalize();
+            projectToScreen(shadowDir.clone().multiplyScalar(12), 'label-earth-umbra', 0);
+            projectToScreen(moonPos.clone().add(shadowDir.clone().multiplyScalar(5.5)), 'label-moon-umbra', 0);
+        }
+
+        // ============================================================
+        // 8. UIイベント登録
+        // ============================================================
+        function bindUIEvents() {
+            document.getElementById('toggle-tilt').addEventListener('change', (e) => {
+                SIM.isTiltEnabled = e.target.checked;
+                updateSimulation();
+            });
+
+            document.getElementById('toggle-teacher').addEventListener('change', (e) => {
+                const panel = document.getElementById('teacher-panel');
+                if (panel) panel.classList.toggle('hidden', !e.target.checked);
+            });
+
+            document.getElementById('node-yaw-slider').addEventListener('input', (e) => {
+                SIM.nodeYawDeg = parseFloat(e.target.value);
+                syncSliders();
+                updateSimulation();
+            });
+
+            document.getElementById('moon-angle-slider').addEventListener('input', (e) => {
+                SIM.moonAngleDeg = parseFloat(e.target.value);
+                syncSliders();
+                updateSimulation();
+            });
+
+            document.getElementById('play-pause-btn').addEventListener('click', () => {
+                SIM.isPlaying = !SIM.isPlaying;
+                document.getElementById('icon-play').classList.toggle('hidden', SIM.isPlaying);
+                document.getElementById('icon-pause').classList.toggle('hidden', !SIM.isPlaying);
+                document.getElementById('play-pause-text').textContent = SIM.isPlaying ? '停止' : '再生';
+            });
+
+            window.addEventListener('resize', () => {
+                if (!camera || !renderer) return;
+                camera.aspect = window.innerWidth / window.innerHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(window.innerWidth, window.innerHeight);
+            });
+        }
+
+        // ============================================================
+        // 9. メインループ
+        // ============================================================
+        let lastTime = 0;
+        function animate(time) {
+            requestAnimationFrame(animate);
+            const dt = lastTime ? Math.min((time - lastTime) / 1000, 0.1) : 0;
+            lastTime = time;
+
+            if (earthMesh) earthMesh.rotation.y += dt * 0.25;
+
+            if (SIM.isPlaying) {
+                SIM.moonAngleDeg = (SIM.moonAngleDeg + dt * 28 * SIM.speed) % 360;
+                syncSliders();
+                updateSimulation();
+            }
+
+            if (controls) controls.update();
+            updateLabels();
+            if (renderer && scene && camera) renderer.render(scene, camera);
+        }
+
+        window.onload = function() {
+            try {
+                if (typeof THREE === 'undefined' || typeof THREE.OrbitControls === 'undefined') {
+                    showErrorBanner('3Dライブラリ（Three.js）の読み込みに失敗しました。ネットワーク接続をご確認ください。');
+                    return;
+                }
+                moonPhaseCtx = document.getElementById('moon-phase-canvas').getContext('2d');
+                pipCtx = document.getElementById('pip-canvas').getContext('2d');
+                initScene();
+                bindUIEvents();
+                syncSliders();
+                animate(0);
+            } catch (err) {
+                showErrorBanner('初期化エラーが発生しました: ' + err.message);
+            }
+        };
+    </script>
+</body>
+</html>
