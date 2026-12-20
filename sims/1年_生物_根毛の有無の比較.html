@@ -1,0 +1,535 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>根毛シミュレータ｜中学理科・植物</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        html, body {
+            height: 100%;
+            margin: 0;
+            padding: 0;
+            font-family: "Hiragino Maru Gothic ProN", "BIZ UDGothic", "Noto Sans JP", sans-serif;
+            background-color: #faf7f2;
+            color: #593d24;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        .canvas-wrap {
+            touch-action: none;
+            position: relative;
+            flex: 1 1 auto;
+            min-height: 0;
+            width: 100%;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        .bar-transition {
+            transition: width 0.15s ease-out;
+        }
+    </style>
+</head>
+<body class="h-[100dvh] w-screen overflow-hidden flex flex-col bg-[#faf7f2]">
+
+    <!-- コンパクトなヘッダー -->
+    <header class="shrink-0 bg-white/95 border-b border-amber-200 px-3 py-1.5 shadow-sm">
+        <div class="max-w-6xl mx-auto flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2 min-w-0">
+                <span class="text-lg leading-none">🌱</span>
+                <h1 class="text-sm sm:text-base font-bold text-[#593d24] truncate">根毛シミュレータ</h1>
+                <span class="hidden md:inline text-xs text-amber-800/80 truncate">
+                    「スタート」から「ゴール」まで輪郭をなぞって表面積（cm²）を比べよう
+                </span>
+            </div>
+            <button id="reset-all-btn" type="button"
+                class="shrink-0 px-3 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 active:scale-95 text-white text-xs font-bold shadow-sm transition">
+                リセット
+            </button>
+        </div>
+    </header>
+
+    <!-- メインの2枚並びエリア -->
+    <main class="flex-1 min-h-0 w-full max-w-6xl mx-auto px-2 sm:px-3 pt-2 pb-1.5 grid grid-cols-2 gap-2 sm:gap-3">
+
+        <!-- 左：根毛がない根 -->
+        <section class="bg-white rounded-xl border-2 border-amber-200 shadow-sm flex flex-col min-h-0 overflow-hidden">
+            <div class="shrink-0 px-2.5 py-1 bg-amber-50 border-b border-amber-100 flex items-center justify-between gap-1">
+                <div class="flex items-center gap-1.5 min-w-0">
+                    <span class="font-bold text-xs sm:text-sm text-[#593d24] truncate">① 根毛がない根</span>
+                </div>
+                <div class="text-xs sm:text-sm font-extrabold text-amber-800 tabular-nums shrink-0">
+                    <span id="area-nohair">0.00</span> <span class="text-[10px] font-bold">cm²</span>
+                    <span id="pct-nohair" class="text-[10px] text-amber-600 ml-0.5">(0%)</span>
+                </div>
+            </div>
+            <div class="canvas-wrap">
+                <canvas id="canvas-nohair"></canvas>
+            </div>
+        </section>
+
+        <!-- 右：根毛がある根 -->
+        <section class="bg-white rounded-xl border-2 border-emerald-300 shadow-sm flex flex-col min-h-0 overflow-hidden">
+            <div class="shrink-0 px-2.5 py-1 bg-emerald-50 border-b border-emerald-200 flex items-center justify-between gap-1">
+                <div class="flex items-center gap-1.5 min-w-0">
+                    <span class="font-bold text-xs sm:text-sm text-emerald-950 truncate">② 根毛がある根</span>
+                </div>
+                <div class="text-xs sm:text-sm font-extrabold text-emerald-800 tabular-nums shrink-0">
+                    <span id="area-hair">0.00</span> <span class="text-[10px] font-bold">cm²</span>
+                    <span id="pct-hair" class="text-[10px] text-emerald-700 ml-0.5">(0%)</span>
+                </div>
+            </div>
+            <div class="canvas-wrap">
+                <canvas id="canvas-hair"></canvas>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- コンパクトな比較バー＋注釈 -->
+    <footer class="shrink-0 w-full max-w-6xl mx-auto px-2 sm:px-3 pb-1.5">
+        <div class="bg-white rounded-xl border border-amber-200 px-3 py-1.5 shadow-sm flex flex-col gap-1">
+            <div class="flex items-center justify-between gap-2 text-xs">
+                <div class="flex items-center gap-2 min-w-0">
+                    <span class="font-bold text-[#593d24] shrink-0">表面積の比較</span>
+                    <span id="compare-text" class="text-amber-900/80 truncate">両方なぞると倍率が表示されます</span>
+                </div>
+                <div id="ratio-badge" class="shrink-0 px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 font-extrabold text-xs sm:text-sm tabular-nums">
+                    — 倍
+                </div>
+            </div>
+            <div class="grid grid-cols-2 gap-2 items-center">
+                <div class="flex items-center gap-1.5">
+                    <span class="text-[10px] font-bold text-amber-800 w-10 shrink-0">根毛なし</span>
+                    <div class="flex-1 h-2.5 bg-amber-100 rounded-full overflow-hidden">
+                        <div id="bar-nohair" class="h-full bg-amber-500 rounded-full bar-transition" style="width: 0%"></div>
+                    </div>
+                </div>
+                <div class="flex items-center gap-1.5">
+                    <span class="text-[10px] font-bold text-emerald-800 w-10 shrink-0">根毛あり</span>
+                    <div class="flex-1 h-2.5 bg-emerald-100 rounded-full overflow-hidden">
+                        <div id="bar-hair" class="h-full bg-emerald-600 rounded-full bar-transition" style="width: 0%"></div>
+                    </div>
+                </div>
+            </div>
+            <p class="text-[10px] text-stone-500 leading-tight text-center">
+                ※注釈：根の奥行き（太さ・長さ）を 1.0 cm の円柱・柱状とみなし、輪郭の長さ（cm）× 1.0 cm で表面積（cm²）を算出しています。
+            </p>
+        </div>
+    </footer>
+
+    <script>
+        (function () {
+            const PX_PER_CM = 34;
+            const DEPTH_CM = 1.0;
+
+            function buildPathData(hasHair, width, height) {
+                const cx = width * 0.5;
+                // 根毛あり・なしで同じ縮尺（同じ基準枠）になるよう共通の寸法を計算
+                // 下端の半円キャップ（bodyHalfW）や左右の根毛（hairLen）が枠内に収まるよう余裕を持たせる
+                const hairLen = Math.min(width * 0.14, 42);
+                const bodyHalfW = Math.min(width * 0.125, 38);
+                const topY = Math.max(26, height * 0.09);
+                const maxBottom = height - bodyHalfW - 18;
+                const bottomY = Math.max(topY + 60, Math.min(height * 0.80, maxBottom));
+                const hairCount = 5;
+
+                const pts = [];
+
+                if (!hasHair) {
+                    const stepsSide = 28;
+                    for (let i = 0; i <= stepsSide; i++) {
+                        const t = i / stepsSide;
+                        pts.push({ x: cx - bodyHalfW, y: topY + (bottomY - topY) * t });
+                    }
+                    const capSteps = 24;
+                    for (let i = 1; i <= capSteps; i++) {
+                        const ang = Math.PI - (Math.PI * i) / capSteps;
+                        pts.push({
+                            x: cx + Math.cos(ang) * bodyHalfW,
+                            y: bottomY + Math.sin(ang) * bodyHalfW
+                        });
+                    }
+                    for (let i = 1; i <= stepsSide; i++) {
+                        const t = i / stepsSide;
+                        pts.push({ x: cx + bodyHalfW, y: bottomY - (bottomY - topY) * t });
+                    }
+                } else {
+                    const totalH = bottomY - topY;
+                    const slotH = totalH / hairCount;
+                    const hairThick = Math.min(slotH * 0.58, 26);
+                    const halfThick = hairThick * 0.5;
+
+                    pts.push({ x: cx - bodyHalfW, y: topY });
+                    for (let i = 0; i < hairCount; i++) {
+                        const centerY = topY + slotH * (i + 0.5);
+                        const yTop = centerY - halfThick;
+                        const yBot = centerY + halfThick;
+                        const tipX = cx - bodyHalfW - hairLen;
+
+                        pts.push({ x: cx - bodyHalfW, y: yTop });
+                        pts.push({ x: tipX, y: yTop });
+                        for (let a = 1; a <= 7; a++) {
+                            const ang = -Math.PI * 0.5 - (Math.PI * a) / 8;
+                            pts.push({
+                                x: tipX + Math.cos(ang) * halfThick,
+                                y: centerY + Math.sin(ang) * halfThick
+                            });
+                        }
+                        pts.push({ x: cx - bodyHalfW, y: yBot });
+                    }
+                    pts.push({ x: cx - bodyHalfW, y: bottomY });
+
+                    const capSteps = 24;
+                    for (let i = 1; i <= capSteps; i++) {
+                        const ang = Math.PI - (Math.PI * i) / capSteps;
+                        pts.push({
+                            x: cx + Math.cos(ang) * bodyHalfW,
+                            y: bottomY + Math.sin(ang) * bodyHalfW
+                        });
+                    }
+
+                    pts.push({ x: cx + bodyHalfW, y: bottomY });
+                    for (let i = hairCount - 1; i >= 0; i--) {
+                        const centerY = topY + slotH * (i + 0.5);
+                        const yTop = centerY - halfThick;
+                        const yBot = centerY + halfThick;
+                        const tipX = cx + bodyHalfW + hairLen;
+
+                        pts.push({ x: cx + bodyHalfW, y: yBot });
+                        pts.push({ x: tipX, y: yBot });
+                        for (let a = 1; a <= 7; a++) {
+                            const ang = Math.PI * 0.5 - (Math.PI * a) / 8;
+                            pts.push({
+                                x: tipX + Math.cos(ang) * halfThick,
+                                y: centerY + Math.sin(ang) * halfThick
+                            });
+                        }
+                        pts.push({ x: cx + bodyHalfW, y: yTop });
+                    }
+                    pts.push({ x: cx + bodyHalfW, y: topY });
+                }
+
+                const cumLen = [0];
+                for (let i = 1; i < pts.length; i++) {
+                    const dx = pts[i].x - pts[i - 1].x;
+                    const dy = pts[i].y - pts[i - 1].y;
+                    cumLen.push(cumLen[i - 1] + Math.hypot(dx, dy));
+                }
+
+                return {
+                    pts,
+                    cumLen,
+                    totalPx: cumLen[cumLen.length - 1] || 1,
+                    cx,
+                    topY,
+                    bottomY,
+                    bodyHalfW
+                };
+            }
+
+            class RootTracer {
+                constructor(canvasId, hasHair, ui) {
+                    this.canvas = document.getElementById(canvasId);
+                    this.ctx = this.canvas.getContext('2d');
+                    this.hasHair = hasHair;
+                    this.ui = ui;
+
+                    this.width = 300;
+                    this.height = 400;
+                    this.dpr = 1;
+                    this.pathData = null;
+
+                    this.visited = [];
+                    this.maxIndexReached = 0;
+                    this.isDrawing = false;
+                    this.completed = false;
+
+                    this.bindEvents();
+                    this.resize();
+                }
+
+                resize() {
+                    const rect = this.canvas.parentElement.getBoundingClientRect();
+                    this.width = Math.max(120, rect.width);
+                    this.height = Math.max(140, rect.height);
+                    this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+                    this.canvas.width = Math.round(this.width * this.dpr);
+                    this.canvas.height = Math.round(this.height * this.dpr);
+
+                    this.pathData = buildPathData(this.hasHair, this.width, this.height);
+                    this.visited = new Array(this.pathData.pts.length).fill(false);
+                    this.maxIndexReached = 0;
+                    this.completed = false;
+                    this.updateUI();
+                    this.draw();
+                }
+
+                reset() {
+                    if (!this.pathData) return;
+                    this.visited.fill(false);
+                    this.maxIndexReached = 0;
+                    this.isDrawing = false;
+                    this.completed = false;
+                    this.updateUI();
+                    this.draw();
+                    updateComparison();
+                }
+
+                getLocalPos(e) {
+                    const rect = this.canvas.getBoundingClientRect();
+                    return {
+                        x: e.clientX - rect.left,
+                        y: e.clientY - rect.top
+                    };
+                }
+
+                findNearestIndex(x, y, maxDist) {
+                    const pts = this.pathData.pts;
+                    let bestIdx = -1;
+                    let bestDistSq = maxDist * maxDist;
+                    for (let i = 0; i < pts.length; i++) {
+                        const dx = pts[i].x - x;
+                        const dy = pts[i].y - y;
+                        const dSq = dx * dx + dy * dy;
+                        if (dSq <= bestDistSq) {
+                            bestDistSq = dSq;
+                            bestIdx = i;
+                        }
+                    }
+                    return bestIdx;
+                }
+
+                markRangeVisited(fromIdx, toIdx) {
+                    const start = Math.max(0, Math.min(fromIdx, toIdx));
+                    const end = Math.min(this.visited.length - 1, Math.max(fromIdx, toIdx));
+                    for (let i = start; i <= end; i++) {
+                        this.visited[i] = true;
+                    }
+                    if (end > this.maxIndexReached) {
+                        this.maxIndexReached = end;
+                    }
+                }
+
+                bindEvents() {
+                    this.canvas.addEventListener('pointerdown', (e) => {
+                        e.preventDefault();
+                        this.canvas.setPointerCapture(e.pointerId);
+                        const pos = this.getLocalPos(e);
+                        const idx = this.findNearestIndex(pos.x, pos.y, 34);
+                        if (idx !== -1) {
+                            this.isDrawing = true;
+                            if (idx <= 8) {
+                                this.markRangeVisited(0, idx);
+                            } else if (this.maxIndexReached > 0 && Math.abs(idx - this.maxIndexReached) <= 18) {
+                                this.markRangeVisited(this.maxIndexReached, idx);
+                            } else {
+                                this.visited[idx] = true;
+                            }
+                            this.updateUI();
+                            this.draw();
+                            updateComparison();
+                        }
+                    });
+
+                    this.canvas.addEventListener('pointermove', (e) => {
+                        if (!this.isDrawing) return;
+                        e.preventDefault();
+                        const pos = this.getLocalPos(e);
+                        const idx = this.findNearestIndex(pos.x, pos.y, 40);
+                        if (idx !== -1) {
+                            const anchor = this.maxIndexReached > 0 ? this.maxIndexReached : 0;
+                            if (Math.abs(idx - anchor) <= 22 || idx <= this.maxIndexReached + 10) {
+                                this.markRangeVisited(anchor, idx);
+                                this.updateUI();
+                                this.draw();
+                                updateComparison();
+                            }
+                        }
+                    });
+
+                    const endDraw = () => {
+                        this.isDrawing = false;
+                    };
+                    this.canvas.addEventListener('pointerup', endDraw);
+                    this.canvas.addEventListener('pointercancel', endDraw);
+                }
+
+                getProgressRatio() {
+                    if (!this.pathData) return 0;
+                    const pts = this.pathData.pts;
+                    let tracedPx = 0;
+                    for (let i = 1; i < pts.length; i++) {
+                        if (this.visited[i] && this.visited[i - 1]) {
+                            tracedPx += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
+                        }
+                    }
+                    const ratio = Math.min(1, tracedPx / this.pathData.totalPx);
+                    if (ratio >= 0.96 || (this.maxIndexReached >= pts.length - 4 && ratio >= 0.85)) {
+                        this.completed = true;
+                        return 1;
+                    }
+                    return ratio;
+                }
+
+                getAreaCm2() {
+                    const totalLengthCm = this.pathData.totalPx / PX_PER_CM;
+                    return totalLengthCm * DEPTH_CM * this.getProgressRatio();
+                }
+
+                getFullAreaCm2() {
+                    return (this.pathData.totalPx / PX_PER_CM) * DEPTH_CM;
+                }
+
+                updateUI() {
+                    const area = this.getAreaCm2();
+                    const ratio = this.getProgressRatio();
+                    this.ui.area.textContent = area.toFixed(2);
+                    this.ui.pct.textContent = `(${Math.round(ratio * 100)}%)`;
+                }
+
+                draw() {
+                    const ctx = this.ctx;
+                    const { pts, cx, topY, bottomY, bodyHalfW } = this.pathData;
+
+                    ctx.save();
+                    ctx.scale(this.dpr, this.dpr);
+                    ctx.clearRect(0, 0, this.width, this.height);
+
+                    ctx.beginPath();
+                    ctx.moveTo(pts[0].x, pts[0].y);
+                    for (let i = 1; i < pts.length; i++) {
+                        ctx.lineTo(pts[i].x, pts[i].y);
+                    }
+                    ctx.closePath();
+
+                    const grad = ctx.createLinearGradient(0, topY, 0, bottomY + bodyHalfW);
+                    if (this.hasHair) {
+                        grad.addColorStop(0, '#fef3c7');
+                        grad.addColorStop(1, '#fde68a');
+                    } else {
+                        grad.addColorStop(0, '#f5e6d3');
+                        grad.addColorStop(1, '#e6ccb2');
+                    }
+                    ctx.fillStyle = grad;
+                    ctx.fill();
+
+                    ctx.save();
+                    ctx.clip();
+                    ctx.strokeStyle = 'rgba(140, 98, 57, 0.25)';
+                    ctx.lineWidth = 2;
+                    ctx.beginPath();
+                    ctx.moveTo(cx, topY);
+                    ctx.lineTo(cx, bottomY + bodyHalfW * 0.8);
+                    ctx.stroke();
+
+                    ctx.fillStyle = 'rgba(120, 80, 40, 0.14)';
+                    for (let y = topY + 22; y < bottomY; y += 28) {
+                        ctx.beginPath();
+                        ctx.ellipse(cx - bodyHalfW * 0.45, y, 7, 4, 0.2, 0, Math.PI * 2);
+                        ctx.ellipse(cx + bodyHalfW * 0.45, y + 10, 7, 4, -0.2, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+                    ctx.restore();
+
+                    ctx.strokeStyle = '#b48a5a';
+                    ctx.lineWidth = 2;
+                    ctx.stroke();
+
+                    ctx.setLineDash([7, 6]);
+                    ctx.strokeStyle = 'rgba(89, 61, 36, 0.42)';
+                    ctx.lineWidth = 2.5;
+                    ctx.stroke();
+                    ctx.setLineDash([]);
+
+                    ctx.lineCap = 'round';
+                    ctx.lineJoin = 'round';
+                    ctx.lineWidth = 7;
+                    ctx.strokeStyle = this.hasHair ? '#16a34a' : '#d97706';
+                    for (let i = 1; i < pts.length; i++) {
+                        if (this.visited[i] && this.visited[i - 1]) {
+                            ctx.beginPath();
+                            ctx.moveTo(pts[i - 1].x, pts[i - 1].y);
+                            ctx.lineTo(pts[i].x, pts[i].y);
+                            ctx.stroke();
+                        }
+                    }
+
+                    const startPt = pts[0];
+                    const goalPt = pts[pts.length - 1];
+
+                    ctx.fillStyle = '#f97316';
+                    ctx.beginPath();
+                    ctx.arc(startPt.x, startPt.y, 8, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.lineWidth = 2;
+                    ctx.strokeStyle = '#ffffff';
+                    ctx.stroke();
+
+                    ctx.fillStyle = '#dc2626';
+                    ctx.beginPath();
+                    ctx.arc(goalPt.x, goalPt.y, 8, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.stroke();
+
+                    ctx.font = 'bold 11px "Hiragino Maru Gothic ProN", sans-serif';
+                    ctx.textAlign = 'center';
+                    ctx.fillStyle = '#9a3412';
+                    ctx.fillText('スタート', startPt.x - 30, startPt.y + 4);
+                    ctx.fillStyle = '#991b1b';
+                    ctx.fillText('ゴール', goalPt.x + 26, goalPt.y + 4);
+
+                    ctx.restore();
+                }
+            }
+
+            const tracerNoHair = new RootTracer('canvas-nohair', false, {
+                area: document.getElementById('area-nohair'),
+                pct: document.getElementById('pct-nohair')
+            });
+
+            const tracerHair = new RootTracer('canvas-hair', true, {
+                area: document.getElementById('area-hair'),
+                pct: document.getElementById('pct-hair')
+            });
+
+            function updateComparison() {
+                const aNo = tracerNoHair.getAreaCm2();
+                const aYes = tracerHair.getAreaCm2();
+                const maxFull = Math.max(tracerNoHair.getFullAreaCm2(), tracerHair.getFullAreaCm2(), 1);
+
+                document.getElementById('bar-nohair').style.width = `${Math.min(100, (aNo / maxFull) * 100)}%`;
+                document.getElementById('bar-hair').style.width = `${Math.min(100, (aYes / maxFull) * 100)}%`;
+
+                const ratioBadge = document.getElementById('ratio-badge');
+                const compareText = document.getElementById('compare-text');
+
+                if (aNo > 0.05 && aYes > 0.05) {
+                    const ratio = aYes / aNo;
+                    ratioBadge.textContent = `約 ${ratio.toFixed(1)} 倍`;
+                    compareText.textContent = `根毛がある方が ${(aYes - aNo).toFixed(2)} cm² 広いです`;
+                } else {
+                    ratioBadge.textContent = '— 倍';
+                    compareText.textContent = '両方なぞると倍率が表示されます';
+                }
+            }
+
+            document.getElementById('reset-all-btn').addEventListener('click', () => {
+                tracerNoHair.reset();
+                tracerHair.reset();
+            });
+
+            window.addEventListener('resize', () => {
+                tracerNoHair.resize();
+                tracerHair.resize();
+                updateComparison();
+            });
+        })();
+    </script>
+</body>
+</html>
