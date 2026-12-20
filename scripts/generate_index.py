@@ -204,3 +204,127 @@ html = f"""<!DOCTYPE html>
   .card:hover {{
     transform: translateY(-4px);
     box-shadow: var(--shadow-hover);
+    border-color: #bfdbfe;
+  }}
+
+  .card-top {{
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 14px;
+  }}
+
+  .badge {{
+    display: inline-block;
+    background: var(--primary-soft);
+    color: var(--primary);
+    font-size: 0.75rem;
+    font-weight: 700;
+    padding: 4px 10px;
+    border-radius: 999px;
+  }}
+
+  .arrow {{
+    color: #94a3b8;
+    font-size: 1.1rem;
+    transition: transform 0.2s ease, color 0.2s ease;
+  }}
+
+  .card:hover .arrow {{
+    transform: translateX(4px);
+    color: var(--primary);
+  }}
+
+  .card-title {{
+    font-size: 1.15rem;
+    font-weight: 700;
+    color: var(--text);
+    margin-bottom: 6px;
+    line-height: 1.4;
+  }}
+
+  .card-meta {{
+    font-size: 0.82rem;
+    color: var(--text-muted);
+    margin-top: auto;
+    padding-top: 8px;
+  }}
+
+  .empty {{
+    grid-column: 1 / -1;
+    text-align: center;
+    background: var(--surface);
+    border: 1px dashed var(--border);
+    border-radius: 16px;
+    padding: 48px 24px;
+    color: var(--text-muted);
+    font-size: 1rem;
+  }}
+
+  .empty span {{
+    display: block;
+    font-size: 0.85rem;
+    margin-top: 6px;
+  }}
+
+  footer {{
+    text-align: center;
+    padding: 24px;
+    font-size: 0.8rem;
+    color: #94a3b8;
+  }}
+
+  @media (max-width: 640px) {{
+    .hero {{ padding: 40px 20px 52px; }}
+    .toolbar {{ padding: 10px 12px; }}
+    .grid {{ grid-template-columns: 1fr; gap: 14px; }}
+  }}
+</style>
+</head>
+<body>
+  <header class="hero">
+    <div class="hero-inner">
+      <div class="hero-pill">Interactive Science Lab</div>
+      <h1>理科シミュレーション一覧</h1>
+      <p>タブレットで触って学べる、授業用シミュレーター集</p>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toolbar">
+      <div class="search-wrap">
+        <span class="search-icon">🔍</span>
+        <input type="text" id="searchInput" placeholder="キーワードで探す（例：回路、光、2年）" autocomplete="off">
+      </div>
+      <div class="count" id="countLabel">{count_text}</div>
+    </div>
+
+    <div class="grid" id="cardGrid">
+      {cards_html}
+    </div>
+  </main>
+
+  <footer>Science Simulations Portal</footer>
+
+  <script>
+    const input = document.getElementById('searchInput');
+    const cards = Array.from(document.querySelectorAll('.card'));
+    const countLabel = document.getElementById('countLabel');
+
+    input.addEventListener('input', () => {{
+      const q = input.value.trim().toLowerCase();
+      let visible = 0;
+      cards.forEach(card => {{
+        const text = card.dataset.search || '';
+        const match = text.includes(q);
+        card.style.display = match ? 'flex' : 'none';
+        if (match) visible++;
+      }});
+      countLabel.textContent = `${{visible}} 件のシミュレーション`;
+    }});
+  </script>
+</body>
+</html>
+"""
+
+OUTPUT_FILE.write_text(html, encoding="utf-8")
