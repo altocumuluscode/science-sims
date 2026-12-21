@@ -1,0 +1,1483 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>金星の満ち欠けシミュレータ（中3理科・Three.js）</title>
+  <style>
+    :root {
+      --bg: #050814;
+      --panel-2: #111b35;
+      --border: rgba(148, 163, 184, 0.22);
+      --text: #e6eefc;
+      --muted: #9fb0cc;
+      --accent: #38bdf8;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: radial-gradient(circle at 12% 10%, #122042 0%, var(--bg) 55%, #03050c 100%);
+      color: var(--text);
+      font-family: "Hiragino Kaku Gothic ProN", "Yu Gothic", "Meiryo", system-ui, -apple-system, sans-serif;
+      height: 100dvh;
+      width: 100vw;
+      overflow: hidden;
+    }
+
+    .wrap {
+      width: 100%;
+      height: 100dvh;
+      max-width: 100vw;
+      padding: 6px;
+      display: grid;
+      grid-template-rows: auto minmax(0, 1fr);
+      gap: 6px;
+      overflow: hidden;
+    }
+
+    .card {
+      background: linear-gradient(180deg, rgba(16, 26, 51, 0.92), rgba(9, 15, 31, 0.95));
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.4);
+    }
+
+    header.card {
+      padding: 7px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .title-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 1rem;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .pill {
+      font-size: 0.7rem;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(253, 230, 138, 0.14);
+      border: 1px solid rgba(253, 230, 138, 0.42);
+      color: #fef08a;
+      white-space: nowrap;
+    }
+
+    .controls-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 5px;
+    }
+
+    button {
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 4px 8px;
+      font-size: 0.75rem;
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+
+    button:hover {
+      border-color: rgba(56, 189, 248, 0.65);
+      background: #172548;
+    }
+
+    button.active {
+      background: linear-gradient(135deg, #0284c7, #2563eb);
+      border-color: #7dd3fc;
+      color: #fff;
+      font-weight: 600;
+    }
+
+    .slider-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(5, 8, 20, 0.65);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 3px 8px;
+      font-size: 0.75rem;
+    }
+
+    input[type="range"] {
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    .grid-main {
+      display: grid;
+      grid-template-columns: minmax(260px, 1fr) clamp(210px, 24vw, 290px);
+      gap: 6px;
+      align-items: stretch;
+      width: 100%;
+      height: 100%;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    @media (max-width: 820px) {
+      .grid-main {
+        grid-template-columns: minmax(200px, 1fr) minmax(175px, 38vw);
+      }
+    }
+
+    .stage-card {
+      padding: 6px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      min-width: 0;
+      min-height: 0;
+      height: 100%;
+      overflow: hidden;
+    }
+
+    .stage-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+
+    .view-box {
+      position: relative;
+      border-radius: 9px;
+      overflow: hidden;
+      border: 1px solid rgba(148, 163, 184, 0.2);
+      background: #030611;
+      flex: 1 1 0;
+      min-height: 0;
+      height: 100%;
+    }
+
+    .view-label {
+      position: absolute;
+      top: 6px;
+      left: 8px;
+      z-index: 2;
+      font-size: 0.72rem;
+      font-weight: 600;
+      color: #e2e8f0;
+      background: rgba(6, 11, 26, 0.78);
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      padding: 2px 7px;
+      border-radius: 6px;
+      pointer-events: none;
+    }
+
+    .view-hint {
+      position: absolute;
+      bottom: 6px;
+      right: 8px;
+      z-index: 2;
+      font-size: 0.68rem;
+      color: #cbd5e1;
+      background: rgba(6, 11, 26, 0.75);
+      padding: 2px 6px;
+      border-radius: 5px;
+      pointer-events: none;
+    }
+
+    #stageHost {
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+      cursor: grab;
+    }
+
+    #stageHost canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    .side-card {
+      padding: 6px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      min-width: 0;
+      min-height: 0;
+      height: 100%;
+      overflow: hidden;
+    }
+
+    .obs-box {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+      background: radial-gradient(circle at center, #121c38 0%, #050814 76%);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px;
+      height: 100%;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    .obs-meta {
+      width: 100%;
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 4px;
+      font-size: clamp(0.6rem, 0.85vw, 0.7rem);
+      flex-shrink: 0;
+    }
+
+    .meta-item {
+      background: rgba(9, 15, 31, 0.85);
+      border: 1px solid rgba(148, 163, 184, 0.16);
+      border-radius: 6px;
+      padding: 3px 5px;
+    }
+
+    .meta-label { color: var(--muted); font-size: clamp(0.55rem, 0.7vw, 0.62rem); }
+    .meta-val { font-weight: 700; margin-top: 1px; color: #f8fafc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      color: #dbeafe;
+    }
+
+    .note-box h3 {
+      margin: 0 0 3px;
+      font-size: 0.74rem;
+      color: #fde68a;
+    }
+
+    .cam-sliders {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+      font-size: 0.72rem;
+      color: var(--muted);
+    }
+  </style>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+</head>
+<body>
+  <div class="wrap">
+    <header class="card">
+      <div class="title-row">
+        <h1><span>✨ 金星の満ち欠けシミュレータ（中3理科）</span></h1>
+        <span class="pill" id="statusPill">描画モード: Three.js GPU陰影</span>
+      </div>
+
+      <div class="controls-row" id="presetBar">
+        <button type="button" data-angle="0">内合 (0°)</button>
+        <button type="button" data-angle="55">宵の明星・三日月 (55°)</button>
+        <button type="button" data-angle="90">東方最大離角・半月 (90°)</button>
+        <button type="button" data-angle="180">外合 (180°)</button>
+        <button type="button" data-angle="270">西方最大離角・半月 (270°)</button>
+        <button type="button" data-angle="305">明けの明星・三日月 (305°)</button>
+      </div>
+
+      <div class="controls-row">
+        <button type="button" id="btnPlay">▶ 自動公転</button>
+        <button type="button" id="btnGuides" class="active">視線・軌道ガイド</button>
+        <button type="button" id="btnSizeRef" class="active">見かけの大きさ比較枠</button>
+        <label class="slider-group" style="cursor:pointer;">
+          <input type="checkbox" id="chkEveningPin" />
+          <span>夕方ピン</span>
+        </label>
+        <label class="slider-group" style="cursor:pointer;">
+          <input type="checkbox" id="chkMorningPin" />
+          <span>明け方ピン</span>
+        </label>
+
+        <div class="slider-group">
+          <label for="angleSlider">公転角:</label>
+          <input type="range" id="angleSlider" min="0" max="359" step="1" value="55" />
+          <span id="angleText" style="min-width:44px;text-align:right;font-variant-numeric:tabular-nums;">55°</span>
+        </div>
+      </div>
+    </header>
+
+    <main class="grid-main">
+      <section class="card stage-card">
+        <div class="stage-toolbar">
+          <div class="cam-sliders">
+            <span>3D視点:</span>
+            <label>水平 <input type="range" id="yawSlider" min="-150" max="150" value="-28" style="width:68px;" /></label>
+            <label>俯角 <input type="range" id="pitchSlider" min="8" max="88" value="38" style="width:68px;" /></label>
+            <label>ズーム <input type="range" id="zoomSlider" min="3.5" max="16" step="0.2" value="7.4" style="width:64px;" /></label>
+            <button type="button" id="btnZoomIn" title="ズームイン">＋</button>
+            <button type="button" id="btnZoomOut" title="ズームアウト">－</button>
+            <button type="button" id="btnTopFit">真上全体</button>
+            <button type="button" id="btnResetCam">視点リセット</button>
+          </div>
+          <span style="font-size:0.68rem;color:var(--muted);">金星ドラッグ:公転／太陽ドラッグ:移動／余白:視点／ホイール・ピンチ:ズーム</span>
+        </div>
+
+        <div class="view-box" id="spaceBox">
+          <div class="view-label">宇宙を俯瞰で見た図（Three.js 点光源陰影・太陽左配置）</div>
+          <div class="view-hint">金星をドラッグで公転／余白ドラッグで視点回転</div>
+          <div id="stageHost"></div>
+        </div>
+      </section>
+
+      <aside class="card side-card" id="sidePanel">
+        <div class="obs-box">
+          <div style="width:100%;display:flex;justify-content:space-between;align-items:center;gap:4px;flex-shrink:0;">
+            <strong style="font-size:0.74rem;">地球から見える金星</strong>
+            <span class="pill" id="posBadge" style="font-size:0.62rem;padding:1px 6px;">宵の明星</span>
+          </div>
+          <canvas id="obsCanvas" width="144" height="144" style="width:min(112px, 14dvh);height:min(112px, 14dvh);border-radius:10px;flex-shrink:0;"></canvas>
+          <div style="display:flex;align-items:center;gap:5px;font-size:0.64rem;color:#bae6fd;flex-shrink:0;">
+            <span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#7dd3fc,#0284c7 65%,#0f172a);border:1px solid rgba(186,230,253,0.6);"></span>
+            <span>▲ ここから観察（地球）</span>
+          </div>
+          <div style="width:100%;border-top:1px solid rgba(148,163,184,0.18);padding-top:4px;display:flex;flex-direction:column;gap:2px;flex:1 1 0;min-height:0;">
+            <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.64rem;color:#cbd5e1;flex-shrink:0;">
+              <strong id="skyTitle">観察できる夜空（西の空）</strong>
+              <span id="skyElongText" style="color:#fde68a;font-variant-numeric:tabular-nums;">離角 --°</span>
+            </div>
+            <canvas id="skyCanvas" width="212" height="92" style="width:100%;height:100%;min-height:48px;border-radius:8px;border:1px solid rgba(148,163,184,0.22);display:block;"></canvas>
+          </div>
+          <div class="obs-meta">
+            <div class="meta-item">
+              <div class="meta-label">見え方・名前</div>
+              <div class="meta-val" id="phaseName">三日月形（大）</div>
+            </div>
+            <div class="meta-item">
+              <div class="meta-label">照らされている割合</div>
+              <div class="meta-val" id="illumText">21%</div>
+            </div>
+            <div class="meta-item">
+              <div class="meta-label">見える時間帯・方角</div>
+              <div class="meta-val" id="timeText">夕方・西の空</div>
+            </div>
+            <div class="meta-item">
+              <div class="meta-label">見かけの大きさ（視直径比）</div>
+              <div class="meta-val" id="sizeText">約 0.44×</div>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      const DEFAULT_YAW_DEG = -28;
+      const DEFAULT_PITCH_DEG = 38;
+
+      const state = {
+        angleDeg: 55,
+        playing: false,
+        showGuides: true,
+        showSizeRef: true,
+        showEveningPin: false,
+        showMorningPin: false,
+        yaw: DEFAULT_YAW_DEG * Math.PI / 180,
+        pitch: DEFAULT_PITCH_DEG * Math.PI / 180,
+        camDist: 7.4,
+        panOffset: { x: 0, y: 0, z: 0 },
+        dragTarget: null, // 'venus' | 'sun' | 'cam' | null
+        dragPlaneHit: null,
+        lastPointer: { x: 0, y: 0 }
+      };
+
+      // ワールド座標（X軸：太陽が左、地球が右寄り）
+      const WORLD = {
+        sunPos: [-2.45, 0, 0],
+        earthPos: [0.95, 0, 0],
+        venusOrbitR: 1.42,
+        sunR: 0.56,
+        earthR: 0.25,
+        venusR: 0.16
+      };
+
+      const host = document.getElementById('stageHost');
+      const obsCanvas = document.getElementById('obsCanvas');
+      const obsCtx = obsCanvas.getContext('2d');
+      const skyCanvas = document.getElementById('skyCanvas');
+      const skyCtx = skyCanvas.getContext('2d');
+      const skyTitle = document.getElementById('skyTitle');
+      const skyElongText = document.getElementById('skyElongText');
+      const statusPill = document.getElementById('statusPill');
+
+      const angleSlider = document.getElementById('angleSlider');
+      const angleText = document.getElementById('angleText');
+      const yawSlider = document.getElementById('yawSlider');
+      const pitchSlider = document.getElementById('pitchSlider');
+      const zoomSlider = document.getElementById('zoomSlider');
+      const btnZoomIn = document.getElementById('btnZoomIn');
+      const btnZoomOut = document.getElementById('btnZoomOut');
+      const btnPlay = document.getElementById('btnPlay');
+      const btnGuides = document.getElementById('btnGuides');
+      const btnSizeRef = document.getElementById('btnSizeRef');
+      const chkEveningPin = document.getElementById('chkEveningPin');
+      const chkMorningPin = document.getElementById('chkMorningPin');
+      const btnTopFit = document.getElementById('btnTopFit');
+      const btnResetCam = document.getElementById('btnResetCam');
+
+      function normDeg(deg) {
+        return ((deg % 360) + 360) % 360;
+      }
+
+      function getVenusPos(deg) {
+        const rad = normDeg(deg) * Math.PI / 180;
+        return [
+          WORLD.sunPos[0] + Math.cos(rad) * WORLD.venusOrbitR,
+          0,
+          Math.sin(rad) * WORLD.venusOrbitR
+        ];
+      }
+
+      function computeVenusMetrics(deg) {
+        const a = normDeg(deg);
+        const vp = getVenusPos(a);
+        const toSun = [WORLD.sunPos[0] - vp[0], WORLD.sunPos[1] - vp[1], WORLD.sunPos[2] - vp[2]];
+        const toEarth = [WORLD.earthPos[0] - vp[0], WORLD.earthPos[1] - vp[1], WORLD.earthPos[2] - vp[2]];
+        const distSun = Math.hypot(...toSun) || 1;
+        const distEarth = Math.hypot(...toEarth) || 1;
+        const dot = (toSun[0] * toEarth[0] + toSun[1] * toEarth[1] + toSun[2] * toEarth[2]) / (distSun * distEarth);
+        const phaseAngle = Math.acos(Math.max(-1, Math.min(1, dot)));
+        const illum = (1 + Math.cos(phaseAngle)) / 2;
+        const pct = Math.round(illum * 100);
+
+        const minDist = Math.abs(WORLD.earthPos[0] - WORLD.sunPos[0] - WORLD.venusOrbitR);
+        const maxDist = Math.abs(WORLD.earthPos[0] - WORLD.sunPos[0] + WORLD.venusOrbitR);
+        const sizeRatio = Math.max(
+          0.18,
+          Math.min(1.0, ((maxDist - distEarth) / Math.max(0.01, maxDist - minDist)) * 0.82 + 0.18)
+        );
+
+        let name = '三日月形（大）';
+        let time = '夕方・西の空';
+        let posBadge = '宵の明星';
+
+        if (a < 14 || a >= 346) {
+          name = '新月形（内合）'; time = '昼間（観測困難）'; posBadge = '内合付近';
+        } else if (a > 166 && a < 194) {
+          name = '満月形（外合）'; time = '昼間（太陽の向こう）'; posBadge = '外合付近';
+        } else if (a < 180) {
+          posBadge = '宵の明星'; time = '夕方・西の空';
+          if (pct < 38) name = '三日月形（大）';
+          else if (pct < 65) name = '半月形（中）';
+          else name = '丸い形（小）';
+        } else {
+          posBadge = '明けの明星'; time = '明け方・東の空';
+          if (pct < 38) name = '三日月形（大）';
+          else if (pct < 65) name = '半月形（中）';
+          else name = '丸い形（小）';
+        }
+
+        return { a, pct, sizeRatio, name, time, posBadge };
+      }
+
+      function syncUI() {
+        const a = Math.round(normDeg(state.angleDeg)) % 360;
+        angleSlider.value = String(a);
+        angleText.textContent = a + '°';
+
+        const m = computeVenusMetrics(a);
+        document.getElementById('phaseName').textContent = m.name;
+        document.getElementById('illumText').textContent = m.pct + '%';
+        document.getElementById('timeText').textContent = m.time;
+        document.getElementById('sizeText').textContent = m.sizeRatio.toFixed(2) + '×';
+        document.getElementById('posBadge').textContent = m.posBadge;
+
+        document.querySelectorAll('#presetBar button').forEach((btn) => {
+          const target = Number(btn.dataset.angle);
+          const diff = Math.min(Math.abs(a - target), 360 - Math.abs(a - target));
+          btn.classList.toggle('active', diff <= 12);
+        });
+      }
+
+      // 手続きテクスチャ（地球・金星）を生成
+      function createEarthTexture() {
+        const c = document.createElement('canvas');
+        c.width = 256; c.height = 128;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#145da0';
+        ctx.fillRect(0, 0, c.width, c.height);
+        ctx.fillStyle = '#2e9e6b';
+        const patches = [
+          [48, 42, 26, 16, -0.2],
+          [125, 58, 34, 18, 0.25],
+          [195, 38, 22, 14, -0.15],
+          [160, 88, 18, 12, 0.1]
+        ];
+        for (const [x, y, rx, ry, rot] of patches) {
+          ctx.beginPath();
+          ctx.ellipse(x, y, rx, ry, rot, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.fillStyle = 'rgba(255,255,255,0.28)';
+        for (let i = 0; i < 14; i++) {
+          ctx.beginPath();
+          ctx.ellipse((i * 37) % c.width, (i * 23 + 12) % c.height, 18, 4, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        const tex = new THREE.CanvasTexture(c);
+        tex.needsUpdate = true;
+        return tex;
+      }
+
+      function createVenusTexture() {
+        const c = document.createElement('canvas');
+        c.width = 256; c.height = 128;
+        const ctx = c.getContext('2d');
+        const grad = ctx.createLinearGradient(0, 0, 0, c.height);
+        grad.addColorStop(0, '#f7e3a1');
+        grad.addColorStop(0.5, '#fde68a');
+        grad.addColorStop(1, '#e8c468');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, c.width, c.height);
+        ctx.fillStyle = 'rgba(255, 251, 235, 0.26)';
+        for (let y = 10; y < c.height; y += 18) {
+          ctx.fillRect(0, y, c.width, 7);
+        }
+        const tex = new THREE.CanvasTexture(c);
+        tex.needsUpdate = true;
+        return tex;
+      }
+
+      let useThree = false;
+      let renderer, scene, camera, sunLight, sunMesh, venusMesh, earthMesh, earthAxisLine, orbitLine, earthOrbitLine;
+      let sunLabel, earthLabel, venusLabel;
+      let eveningPinGroup, morningPinGroup, eveningSightLine, morningSightLine;
+      let lastObsKey = '';
+      let lastSkyKey = '';
+      let lastRenderW = 0;
+      let lastRenderH = 0;
+      let lastRenderDpr = 0;
+
+      function syncCanvasDpr(canvas, baseW, baseH) {
+        if (!canvas) return 1;
+        const rect = canvas.getBoundingClientRect();
+        const cssW = Math.max(1, rect.width || baseW);
+        const cssH = Math.max(1, rect.height || baseH);
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const targetW = Math.max(1, Math.round(cssW * dpr));
+        const targetH = Math.max(1, Math.round(cssH * dpr));
+        if (canvas.width !== targetW || canvas.height !== targetH) {
+          canvas.width = targetW;
+          canvas.height = targetH;
+          return dpr;
+        }
+        return canvas.width / cssW;
+      }
+
+      function markViewsDirty() {
+        lastObsKey = '';
+        lastSkyKey = '';
+        lastRenderW = 0;
+        lastRenderH = 0;
+      }
+      function createLabelSprite(text, color, bgColor) {
+        const canvas = document.createElement('canvas');
+        canvas.width = 256;
+        canvas.height = 72;
+        const ctx = canvas.getContext('2d');
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        const padX = 18;
+        const boxW = canvas.width - padX * 2;
+        const boxH = 44;
+        const boxX = padX;
+        const boxY = 14;
+        const r = 12;
+
+        ctx.fillStyle = bgColor || 'rgba(6, 11, 26, 0.78)';
+        ctx.beginPath();
+        ctx.roundRect(boxX, boxY, boxW, boxH, r);
+        ctx.fill();
+
+        ctx.strokeStyle = color || '#e2e8f0';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.fillStyle = color || '#f8fafc';
+        ctx.font = 'bold 26px "Hiragino Kaku Gothic ProN", "Yu Gothic", "Meiryo", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(text, canvas.width / 2, boxY + boxH / 2 + 1);
+
+        const tex = new THREE.CanvasTexture(canvas);
+        tex.needsUpdate = true;
+        const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
+        const sprite = new THREE.Sprite(mat);
+        sprite.scale.set(1.15, 0.32, 1);
+        return sprite;
+      }
+
+      function initThree() {
+        if (!window.THREE) return false;
+        try {
+          renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'low-power' });
+          renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+          renderer.shadowMap.enabled = true;
+          renderer.shadowMap.type = THREE.BasicShadowMap;
+          host.innerHTML = '';
+          host.appendChild(renderer.domElement);
+
+          scene = new THREE.Scene();
+          scene.background = new THREE.Color(0x040713);
+
+          const w = Math.max(300, host.clientWidth);
+          const h = Math.max(300, host.clientHeight);
+          camera = new THREE.PerspectiveCamera(42, w / h, 0.1, 100);
+          renderer.setSize(w, h, false);
+
+          // 極めて弱い環境光（宇宙の影側を潰さない）
+          const ambient = new THREE.AmbientLight(0x9fb8e8, 0.08);
+          scene.add(ambient);
+
+          // 太陽からの点光源（影を落とす）
+          sunLight = new THREE.PointLight(0xfff4cc, 2.6, 35, 0.4);
+          sunLight.position.set(...WORLD.sunPos);
+          sunLight.castShadow = true;
+          sunLight.shadow.mapSize.set(512, 512);
+          sunLight.shadow.bias = -0.0008;
+          scene.add(sunLight);
+
+          // 太陽メッシュ（自己発光）
+          sunMesh = new THREE.Mesh(
+            new THREE.SphereGeometry(WORLD.sunR, 20, 20),
+            new THREE.MeshBasicMaterial({ color: 0xffe066 })
+          );
+          sunMesh.position.set(...WORLD.sunPos);
+          scene.add(sunMesh);
+
+          sunLabel = createLabelSprite('太陽', '#fef08a', 'rgba(30, 22, 5, 0.82)');
+          sunLabel.position.set(WORLD.sunPos[0], WORLD.sunPos[1] + WORLD.sunR + 0.42, WORLD.sunPos[2]);
+          scene.add(sunLabel);
+
+          // 地球（自転軸23.4°傾斜・影の送受信）
+          const earthTiltRad = -23.4 * Math.PI / 180;
+          const earthTiltGroup = new THREE.Group();
+          earthTiltGroup.position.set(...WORLD.earthPos);
+          earthTiltGroup.rotation.z = earthTiltRad;
+          scene.add(earthTiltGroup);
+
+          earthMesh = new THREE.Mesh(
+            new THREE.SphereGeometry(WORLD.earthR, 24, 24),
+            new THREE.MeshStandardMaterial({
+              map: createEarthTexture(),
+              roughness: 0.72,
+              metalness: 0.05
+            })
+          );
+          earthMesh.rotation.order = 'YXZ';
+          earthMesh.castShadow = true;
+          earthMesh.receiveShadow = true;
+          earthTiltGroup.add(earthMesh);
+
+          // 地球の地軸（自転軸23.4°傾斜を貫く線）
+          const axisLen = WORLD.earthR * 2.4;
+          earthAxisLine = new THREE.Line(
+            new THREE.BufferGeometry().setFromPoints([
+              new THREE.Vector3(0, -axisLen, 0),
+              new THREE.Vector3(0, axisLen, 0)
+            ]),
+            new THREE.LineBasicMaterial({ color: 0xe2e8f0, transparent: true, opacity: 0.85 })
+          );
+          earthTiltGroup.add(earthAxisLine);
+
+          earthLabel = createLabelSprite('地球', '#7dd3fc', 'rgba(8, 23, 44, 0.82)');
+          earthLabel.position.set(WORLD.earthPos[0], WORLD.earthPos[1] + WORLD.earthR + 0.34, WORLD.earthPos[2]);
+          scene.add(earthLabel);
+
+          // 地球上の「夕方ピン（宵の明星）」と「明け方ピン（明けの明星）」
+          function createObserverPin(colorHex) {
+            const g = new THREE.Group();
+            const head = new THREE.Mesh(
+              new THREE.SphereGeometry(0.055, 12, 12),
+              new THREE.MeshBasicMaterial({ color: colorHex })
+            );
+            const stem = new THREE.Mesh(
+              new THREE.CylinderGeometry(0.014, 0.014, 0.14, 8),
+              new THREE.MeshBasicMaterial({ color: colorHex })
+            );
+            stem.position.y = -0.07;
+            g.add(head, stem);
+
+            // ピンに対する十字方向（東西南北の4方位）
+            const crossLen = 0.42;
+            const crossPts = [
+              new THREE.Vector3(-crossLen, 0.02, 0), new THREE.Vector3(crossLen, 0.02, 0),
+              new THREE.Vector3(0, 0.02, -crossLen), new THREE.Vector3(0, 0.02, crossLen)
+            ];
+            const crossGeo = new THREE.BufferGeometry().setFromPoints(crossPts);
+            const crossLines = new THREE.LineSegments(
+              crossGeo,
+              new THREE.LineBasicMaterial({ color: colorHex, transparent: true, opacity: 0.78 })
+            );
+            g.add(crossLines);
+
+            const dirs = [
+              { label: '北', x: 0, z: -crossLen - 0.08 },
+              { label: '南', x: 0, z: crossLen + 0.08 },
+              { label: '東', x: crossLen + 0.08, z: 0 },
+              { label: '西', x: -crossLen - 0.08, z: 0 }
+            ];
+            for (const d of dirs) {
+              const sprite = createLabelSprite(d.label, '#fef08a', 'rgba(6, 11, 26, 0.88)');
+              sprite.scale.set(0.62, 0.27, 1);
+              sprite.position.set(d.x, 0.12, d.z);
+              g.add(sprite);
+            }
+            return g;
+          }
+
+          eveningPinGroup = createObserverPin(0xfb923c);
+          morningPinGroup = createObserverPin(0x38bdf8);
+          scene.add(eveningPinGroup, morningPinGroup);
+
+          eveningSightLine = new THREE.Line(
+            new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]),
+            new THREE.LineBasicMaterial({ color: 0xfb923c, transparent: true, opacity: 0.72 })
+          );
+          morningSightLine = new THREE.Line(
+            new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]),
+            new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.72 })
+          );
+          scene.add(eveningSightLine, morningSightLine);
+
+          // 金星（厚い雲・影の送受信）
+          venusMesh = new THREE.Mesh(
+            new THREE.SphereGeometry(WORLD.venusR, 20, 20),
+            new THREE.MeshStandardMaterial({
+              map: createVenusTexture(),
+              roughness: 0.85,
+              metalness: 0.02
+            })
+          );
+          venusMesh.castShadow = true;
+          venusMesh.receiveShadow = true;
+          scene.add(venusMesh);
+
+          venusLabel = createLabelSprite('金星', '#fde68a', 'rgba(28, 22, 10, 0.82)');
+          scene.add(venusLabel);
+
+          // 金星の公転軌道リング（太陽中心）
+          const venusOrbitPts = [];
+          for (let i = 0; i <= 128; i++) {
+            const rad = (i / 128) * Math.PI * 2;
+            venusOrbitPts.push(new THREE.Vector3(
+              WORLD.sunPos[0] + Math.cos(rad) * WORLD.venusOrbitR,
+              0,
+              WORLD.sunPos[2] + Math.sin(rad) * WORLD.venusOrbitR
+            ));
+          }
+          orbitLine = new THREE.Line(
+            new THREE.BufferGeometry().setFromPoints(venusOrbitPts),
+            new THREE.LineBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.55 })
+          );
+          scene.add(orbitLine);
+
+          // 地球の公転軌道リング（太陽中心・地球位置を通る外側の軌道）
+          const earthOrbitR = Math.hypot(
+            WORLD.earthPos[0] - WORLD.sunPos[0],
+            WORLD.earthPos[2] - WORLD.sunPos[2]
+          );
+          const earthOrbitPts = [];
+          for (let i = 0; i <= 128; i++) {
+            const rad = (i / 128) * Math.PI * 2;
+            earthOrbitPts.push(new THREE.Vector3(
+              WORLD.sunPos[0] + Math.cos(rad) * earthOrbitR,
+              0,
+              WORLD.sunPos[2] + Math.sin(rad) * earthOrbitR
+            ));
+          }
+          earthOrbitLine = new THREE.Line(
+            new THREE.BufferGeometry().setFromPoints(earthOrbitPts),
+            new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.42 })
+          );
+          scene.add(earthOrbitLine);
+
+          useThree = true;
+          statusPill.textContent = '描画モード: Three.js GPU陰影';
+          return true;
+        } catch (err) {
+          useThree = false;
+          statusPill.textContent = '描画モード: フォールバック';
+          return false;
+        }
+      }
+
+      function rebuildOrbitLines() {
+        if (!scene) return;
+        if (orbitLine) {
+          scene.remove(orbitLine);
+          orbitLine.geometry.dispose();
+        }
+        if (earthOrbitLine) {
+          scene.remove(earthOrbitLine);
+          earthOrbitLine.geometry.dispose();
+        }
+
+        const venusOrbitPts = [];
+        for (let i = 0; i <= 128; i++) {
+          const rad = (i / 128) * Math.PI * 2;
+          venusOrbitPts.push(new THREE.Vector3(
+            WORLD.sunPos[0] + Math.cos(rad) * WORLD.venusOrbitR,
+            0,
+            WORLD.sunPos[2] + Math.sin(rad) * WORLD.venusOrbitR
+          ));
+        }
+        orbitLine = new THREE.Line(
+          new THREE.BufferGeometry().setFromPoints(venusOrbitPts),
+          new THREE.LineBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.55 })
+        );
+        scene.add(orbitLine);
+
+        const earthOrbitR = Math.hypot(
+          WORLD.earthPos[0] - WORLD.sunPos[0],
+          WORLD.earthPos[2] - WORLD.sunPos[2]
+        );
+        const earthOrbitPts = [];
+        for (let i = 0; i <= 128; i++) {
+          const rad = (i / 128) * Math.PI * 2;
+          earthOrbitPts.push(new THREE.Vector3(
+            WORLD.sunPos[0] + Math.cos(rad) * earthOrbitR,
+            0,
+            WORLD.sunPos[2] + Math.sin(rad) * earthOrbitR
+          ));
+        }
+        earthOrbitLine = new THREE.Line(
+          new THREE.BufferGeometry().setFromPoints(earthOrbitPts),
+          new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.42 })
+        );
+        scene.add(earthOrbitLine);
+      }
+
+      function applySunCenter() {
+        if (!useThree) return;
+        sunLight.position.set(...WORLD.sunPos);
+        if (sunMesh) sunMesh.position.set(...WORLD.sunPos);
+        if (sunLabel) {
+          sunLabel.position.set(WORLD.sunPos[0], WORLD.sunPos[1] + WORLD.sunR + 0.72, WORLD.sunPos[2] - 0.25);
+        }
+        rebuildOrbitLines();
+      }
+
+      function updateThreeScene() {
+        if (!useThree) return;
+        const vp = getVenusPos(state.angleDeg);
+        venusMesh.position.set(...vp);
+        venusMesh.rotation.y += 0.004;
+        // earthTiltGroup で 23.4° 傾けているため、ローカルY軸回転で斜めの地軸まわりに自転する
+        earthMesh.rotation.y += 0.006;
+
+        // 地球の昼夜境界（太陽は -X 側）を基準に「夕方（明→暗の境界付近）」と「明け方（暗→明の境界付近）」を配置
+        const ePos = new THREE.Vector3(...WORLD.earthPos);
+        const vPos = new THREE.Vector3(...vp);
+        const toSun = new THREE.Vector3(WORLD.sunPos[0] - ePos.x, 0, WORLD.sunPos[2] - ePos.z).normalize();
+        const upAxis = new THREE.Vector3(0, 1, 0);
+        // 夕方は太陽側（-X）から少し反時計回り（+Z側）へずれた位置、明け方は反対（-Z側）へずれた位置
+        const eveningDir = toSun.clone().applyAxisAngle(upAxis, Math.PI * 0.48).normalize();
+        const morningDir = toSun.clone().applyAxisAngle(upAxis, -Math.PI * 0.48).normalize();
+
+        const eveningPinPos = ePos.clone().addScaledVector(eveningDir, WORLD.earthR + 0.04);
+        const morningPinPos = ePos.clone().addScaledVector(morningDir, WORLD.earthR + 0.04);
+
+        if (eveningPinGroup) {
+          eveningPinGroup.position.copy(eveningPinPos);
+          eveningPinGroup.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), eveningDir);
+          eveningPinGroup.visible = state.showEveningPin;
+        }
+        if (morningPinGroup) {
+          morningPinGroup.position.copy(morningPinPos);
+          morningPinGroup.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), morningDir);
+          morningPinGroup.visible = state.showMorningPin;
+        }
+
+        if (eveningSightLine) {
+          const p = eveningSightLine.geometry.getAttribute('position');
+          p.setXYZ(0, eveningPinPos.x, eveningPinPos.y, eveningPinPos.z);
+          p.setXYZ(1, vPos.x, vPos.y, vPos.z);
+          p.needsUpdate = true;
+          eveningSightLine.visible = state.showEveningPin && state.showGuides;
+        }
+        if (morningSightLine) {
+          const p = morningSightLine.geometry.getAttribute('position');
+          p.setXYZ(0, morningPinPos.x, morningPinPos.y, morningPinPos.z);
+          p.setXYZ(1, vPos.x, vPos.y, vPos.z);
+          p.needsUpdate = true;
+          morningSightLine.visible = state.showMorningPin && state.showGuides;
+        }
+
+        if (venusLabel) {
+          venusLabel.position.set(vp[0] + 0.18, vp[1] + WORLD.venusR + 0.56, vp[2] - 0.18);
+          venusLabel.visible = state.showGuides;
+        }
+        if (sunLabel) {
+          sunLabel.position.set(WORLD.sunPos[0], WORLD.sunPos[1] + WORLD.sunR + 0.72, WORLD.sunPos[2] - 0.25);
+          sunLabel.visible = state.showGuides;
+        }
+        if (earthLabel) {
+          earthLabel.position.set(WORLD.earthPos[0] + 0.22, WORLD.earthPos[1] + WORLD.earthR + 0.62, WORLD.earthPos[2] + 0.22);
+          earthLabel.visible = state.showGuides;
+        }
+        if (earthAxisLine) {
+          earthAxisLine.visible = state.showGuides;
+        }
+
+        if (orbitLine) orbitLine.visible = state.showGuides;
+        if (earthOrbitLine) earthOrbitLine.visible = state.showGuides;
+
+        // 俯角が真上に近いほど、地球軌道と太陽が画面内に収まるよう中心と距離を補正
+        const topFactor = Math.max(0, Math.min(1, (state.pitch - 0.55) / 0.95));
+        const earthOrbitR = Math.hypot(
+          WORLD.earthPos[0] - WORLD.sunPos[0],
+          WORLD.earthPos[2] - WORLD.sunPos[2]
+        );
+        const baseTargetX = WORLD.sunPos[0] * (1 - topFactor) + (WORLD.sunPos[0] * 0.45 + WORLD.earthPos[0] * 0.55) * topFactor;
+        const baseTargetZ = WORLD.sunPos[2] * topFactor;
+        const targetX = baseTargetX + state.panOffset.x;
+        const targetY = state.panOffset.y;
+        const targetZ = baseTargetZ + state.panOffset.z;
+        const fitMinDist = earthOrbitR * 2.55 * (0.65 + 0.55 * topFactor);
+        const dynamicDist = Math.max(state.camDist, fitMinDist * Math.min(1, state.camDist / 7.4));
+
+        const cx = targetX + Math.sin(state.yaw) * Math.cos(state.pitch) * dynamicDist;
+        const cy = targetY + Math.sin(state.pitch) * dynamicDist;
+        const cz = targetZ + Math.cos(state.yaw) * Math.cos(state.pitch) * dynamicDist;
+        camera.position.set(cx, cy, cz);
+        camera.lookAt(targetX, targetY, targetZ);
+
+        // ラベルが天体本体や互いに重なりにくいよう、カメラ方向へ少し浮かせる
+        const camDir = new THREE.Vector3(cx - targetX, cy - targetY, cz - targetZ).normalize();
+        if (sunLabel && sunLabel.visible) sunLabel.position.addScaledVector(camDir, 0.25);
+        if (earthLabel && earthLabel.visible) earthLabel.position.addScaledVector(camDir, 0.28);
+        if (venusLabel && venusLabel.visible) venusLabel.position.addScaledVector(camDir, 0.22);
+
+        const w = Math.max(1, Math.floor(host.clientWidth));
+        const h = Math.max(1, Math.floor(host.clientHeight));
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        if (
+          w !== lastRenderW ||
+          h !== lastRenderH ||
+          dpr !== lastRenderDpr ||
+          Math.abs(camera.aspect - w / h) > 0.001
+        ) {
+          lastRenderW = w;
+          lastRenderH = h;
+          lastRenderDpr = dpr;
+          renderer.setPixelRatio(dpr);
+          camera.aspect = w / h;
+          camera.updateProjectionMatrix();
+          renderer.setSize(w, h, false);
+        }
+        renderer.render(scene, camera);
+      }
+
+      function drawObsView() {
+        const dpr = syncCanvasDpr(obsCanvas, 144, 144);
+        const a = Math.round(normDeg(state.angleDeg)) % 360;
+        const obsKey = `${a}|${state.showSizeRef ? 1 : 0}|${obsCanvas.width}x${obsCanvas.height}`;
+        if (obsKey === lastObsKey) return;
+        lastObsKey = obsKey;
+
+        const w = obsCanvas.width;
+        const h = obsCanvas.height;
+        const ctx = obsCtx;
+        ctx.clearRect(0, 0, w, h);
+
+        const cx = w / 2;
+        const cy = h / 2;
+        const maxR = w * 0.43;
+        const m = computeVenusMetrics(state.angleDeg);
+        const r = Math.max(14 * dpr, maxR * m.sizeRatio);
+
+        if (state.showSizeRef) {
+          ctx.save();
+          ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+          ctx.setLineDash([4 * dpr, 4 * dpr]);
+          ctx.lineWidth = 1.5 * dpr;
+          ctx.beginPath();
+          ctx.arc(cx, cy, maxR, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.fillStyle = 'rgba(148, 163, 184, 0.72)';
+          ctx.font = `${Math.round(11 * dpr)}px sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.fillText('内合時の最大枠', cx, h - 8 * dpr);
+          ctx.restore();
+        }
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.fillStyle = '#0f172a';
+        ctx.fill();
+        ctx.clip();
+
+        const cosA = Math.cos(a * Math.PI / 180);
+        const isWaxing = a > 0 && a < 180;
+        const isWaning = a > 180 && a < 360;
+        const isFull = Math.abs(a - 180) < 2;
+
+        ctx.beginPath();
+        if (isFull) {
+          ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        } else if (isWaxing) {
+          ctx.arc(cx, cy, r, -Math.PI / 2, Math.PI / 2, false);
+          const rx = Math.max(0.5, Math.abs(cosA) * r);
+          ctx.ellipse(cx, cy, rx, r, 0, Math.PI / 2, -Math.PI / 2, a < 90);
+        } else if (isWaning) {
+          ctx.arc(cx, cy, r, Math.PI / 2, Math.PI * 1.5, false);
+          const rx = Math.max(0.5, Math.abs(cosA) * r);
+          ctx.ellipse(cx, cy, rx, r, 0, -Math.PI / 2, Math.PI / 2, a > 270);
+        }
+        ctx.closePath();
+
+        const moonGrad = ctx.createRadialGradient(cx - r * 0.25, cy - r * 0.25, r * 0.08, cx, cy, r * 1.1);
+        moonGrad.addColorStop(0, '#fefce8');
+        moonGrad.addColorStop(0.65, '#fde047');
+        moonGrad.addColorStop(1, '#ca8a04');
+        ctx.fillStyle = moonGrad;
+        ctx.fill();
+
+        ctx.restore();
+
+        ctx.strokeStyle = 'rgba(226, 232, 240, 0.45)';
+        ctx.lineWidth = 2 * dpr;
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // 外合（180°付近）は満月形だが太陽のまぶしさに隠れて観測しづらい表現を追加
+        const diffFull = Math.min(Math.abs(a - 180), 360 - Math.abs(a - 180));
+        if (diffFull < 28) {
+          const glare = Math.max(0, 1 - diffFull / 28);
+          ctx.save();
+          const sunGlare = ctx.createRadialGradient(cx, cy, r * 0.15, cx, cy, maxR * 1.18);
+          sunGlare.addColorStop(0, `rgba(255, 251, 235, ${0.95 * glare})`);
+          sunGlare.addColorStop(0.45, `rgba(253, 224, 71, ${0.58 * glare})`);
+          sunGlare.addColorStop(1, 'rgba(253, 224, 71, 0)');
+          ctx.fillStyle = sunGlare;
+          ctx.beginPath();
+          ctx.arc(cx, cy, maxR * 1.18, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = `rgba(254, 240, 138, ${0.92 * glare})`;
+          ctx.font = `bold ${Math.round(11 * dpr)}px sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.fillText('太陽のまぶしさに埋もれる', cx, 16 * dpr);
+          ctx.restore();
+        }
+      }
+
+      // 公転角に連動した「観察できる夜空（地平線・夕焼け/夜明け・金星高度）」の描画
+      function drawSkyView() {
+        const dpr = syncCanvasDpr(skyCanvas, 212, 92);
+        const a = Math.round(normDeg(state.angleDeg)) % 360;
+        const skyKey = `${a}|${skyCanvas.width}x${skyCanvas.height}`;
+        if (skyKey === lastSkyKey) return;
+        lastSkyKey = skyKey;
+
+        const w = skyCanvas.width;
+        const h = skyCanvas.height;
+        const ctx = skyCtx;
+        ctx.clearRect(0, 0, w, h);
+
+        // 太陽と地球の距離比から最大離角（約47°）を基準とした見かけの離角を算出
+        const vp = getVenusPos(a);
+        const toSun = [WORLD.sunPos[0] - vp[0], WORLD.sunPos[2] - vp[2]];
+        const toEarth = [WORLD.earthPos[0] - vp[0], WORLD.earthPos[2] - vp[2]];
+        const sLen = Math.hypot(...toSun) || 1;
+        const eLen = Math.hypot(...toEarth) || 1;
+        const sunEarthVec = [WORLD.sunPos[0] - WORLD.earthPos[0], WORLD.sunPos[2] - WORLD.earthPos[2]];
+        const seLen = Math.hypot(...sunEarthVec) || 1;
+        const earthToVenus = [vp[0] - WORLD.earthPos[0], vp[2] - WORLD.earthPos[2]];
+        const evLen = Math.hypot(...earthToVenus) || 1;
+        const elongDeg = Math.acos(
+          Math.max(-1, Math.min(1, (sunEarthVec[0] * earthToVenus[0] + sunEarthVec[1] * earthToVenus[1]) / (seLen * evLen)))
+        ) * 180 / Math.PI;
+
+        const isEvening = a > 0 && a < 180;
+        const isMorning = a > 180 && a < 360;
+        const horizonY = h * 0.78;
+
+        // 空のグラデーション（夕方：西の橙〜紺 / 明け方：東の薄橙〜紺 / 合付近：昼〜薄明）
+        const skyGrad = ctx.createLinearGradient(0, 0, 0, horizonY);
+        if (isEvening) {
+          skyGrad.addColorStop(0, '#071129');
+          skyGrad.addColorStop(0.58, '#1e3a8a');
+          skyGrad.addColorStop(1, '#ea580c');
+          skyTitle.textContent = '観察できる夜空（西の空・日没後）';
+        } else if (isMorning) {
+          skyGrad.addColorStop(0, '#071129');
+          skyGrad.addColorStop(0.55, '#1d4ed8');
+          skyGrad.addColorStop(1, '#f59e0b');
+          skyTitle.textContent = '観察できる夜空（東の空・日の出前）';
+        } else {
+          skyGrad.addColorStop(0, '#0f172a');
+          skyGrad.addColorStop(0.5, '#334155');
+          skyGrad.addColorStop(1, '#fde047');
+          skyTitle.textContent = '観察できる空（太陽と重なる）';
+        }
+        ctx.fillStyle = skyGrad;
+        ctx.fillRect(0, 0, w, horizonY);
+
+        // 薄い星（地平線から離れた上空のみ）
+        ctx.fillStyle = 'rgba(241, 245, 249, 0.55)';
+        for (let i = 0; i < 14; i++) {
+          const sx = ((i * 53 + 17) % Math.max(17, w - 16 * dpr)) + 8 * dpr;
+          const sy = ((i * 29 + 7) % Math.max(12, Math.floor(horizonY * 0.52))) + 4 * dpr;
+          ctx.fillRect(sx, sy, 1.3 * dpr, 1.3 * dpr);
+        }
+
+        // 沈んだ（または昇る前の）太陽の残照
+        const sunX = isEvening ? w * 0.16 : (isMorning ? w * 0.84 : w * 0.5);
+        const sunY = horizonY + 8 * dpr;
+        const sunGlow = ctx.createRadialGradient(sunX, sunY, 2 * dpr, sunX, sunY, w * 0.45);
+        sunGlow.addColorStop(0, 'rgba(254, 240, 138, 0.85)');
+        sunGlow.addColorStop(0.45, 'rgba(251, 146, 60, 0.32)');
+        sunGlow.addColorStop(1, 'rgba(251, 146, 60, 0)');
+        ctx.fillStyle = sunGlow;
+        ctx.fillRect(0, 0, w, horizonY);
+
+        // 地平線と山のシルエット
+        ctx.fillStyle = '#060b18';
+        ctx.beginPath();
+        ctx.moveTo(0, h);
+        ctx.lineTo(0, horizonY);
+        ctx.lineTo(w * 0.22, horizonY - 5 * dpr);
+        ctx.lineTo(w * 0.46, horizonY + 1 * dpr);
+        ctx.lineTo(w * 0.74, horizonY - 6 * dpr);
+        ctx.lineTo(w, horizonY - 1 * dpr);
+        ctx.lineTo(w, h);
+        ctx.closePath();
+        ctx.fill();
+        // 方角ラベル（4方位のみ・中央に西または東を表示）
+        ctx.fillStyle = '#cbd5e1';
+        ctx.font = `bold ${Math.round(11 * dpr)}px sans-serif`;
+        ctx.textAlign = 'center';
+        const centerDir = isEvening ? '西' : (isMorning ? '東' : '');
+        if (centerDir) {
+          ctx.fillText(centerDir, w / 2, h - 4 * dpr);
+        }
+
+        // 離角に応じた金星の位置（0°〜48°を高さ・横方向へマップ）
+        const elongNorm = Math.min(1, elongDeg / 48);
+        const dirSign = isEvening ? 1 : (isMorning ? -1 : 0);
+        const venusX = Math.max(14 * dpr, Math.min(w - 14 * dpr, sunX + dirSign * (14 * dpr + elongNorm * (w * 0.56))));
+        const venusY = Math.max(14 * dpr, horizonY - (6 * dpr + elongNorm * (horizonY - 22 * dpr)));
+
+        // 金星の光点とハロー
+        const halo = ctx.createRadialGradient(venusX, venusY, 1 * dpr, venusX, venusY, 14 * dpr);
+        halo.addColorStop(0, 'rgba(254, 249, 195, 0.95)');
+        halo.addColorStop(0.45, 'rgba(253, 224, 71, 0.45)');
+        halo.addColorStop(1, 'rgba(253, 224, 71, 0)');
+        ctx.fillStyle = halo;
+        ctx.beginPath();
+        ctx.arc(venusX, venusY, 14 * dpr, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#fefce8';
+        ctx.beginPath();
+        ctx.arc(venusX, venusY, 3.6 * dpr, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 太陽と金星の離角の目安線
+        if (elongDeg > 3) {
+          ctx.save();
+          ctx.strokeStyle = 'rgba(254, 240, 138, 0.45)';
+          ctx.setLineDash([3 * dpr, 3 * dpr]);
+          ctx.lineWidth = 1 * dpr;
+          ctx.beginPath();
+          ctx.moveTo(sunX, horizonY - 2 * dpr);
+          ctx.lineTo(venusX, venusY);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        skyElongText.textContent = `離角 ${Math.round(elongDeg)}°`;
+        void sLen;
+        void eLen;
+      }
+
+      function intersectGroundPlane(clientX, clientY) {
+        if (!useThree) return null;
+        const rect = host.getBoundingClientRect();
+        const ndc = new THREE.Vector2(
+          ((clientX - rect.left) / rect.width) * 2 - 1,
+          -((clientY - rect.top) / rect.height) * 2 + 1
+        );
+        const raycaster = new THREE.Raycaster();
+        raycaster.setFromCamera(ndc, camera);
+        const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+        const hit = new THREE.Vector3();
+        return raycaster.ray.intersectPlane(plane, hit) ? hit : null;
+      }
+
+      function angleFromPointer(clientX, clientY) {
+        const hit = intersectGroundPlane(clientX, clientY);
+        if (hit) {
+          const dx = hit.x - WORLD.sunPos[0];
+          const dz = hit.z - WORLD.sunPos[2];
+          state.angleDeg = normDeg(Math.atan2(dz, dx) * 180 / Math.PI);
+          syncUI();
+        }
+      }
+
+      // 3Dメッシュ中心のスクリーン投影距離でドラッグ判定を行う
+      function isPointerNearMesh(mesh, clientX, clientY, radiusPx) {
+        if (!useThree || !mesh || !camera) return false;
+        try {
+          const rect = host.getBoundingClientRect();
+          if (rect.width <= 0 || rect.height <= 0) return false;
+
+          const worldPos = new THREE.Vector3();
+          mesh.getWorldPosition(worldPos);
+          const projected = worldPos.project(camera);
+
+          // カメラ背面のメッシュは除外
+          if (projected.z < -1 || projected.z > 1) return false;
+
+          const sx = rect.left + (projected.x * 0.5 + 0.5) * rect.width;
+          const sy = rect.top + (-projected.y * 0.5 + 0.5) * rect.height;
+          return Math.hypot(clientX - sx, clientY - sy) <= radiusPx;
+        } catch (err) {
+          return false;
+        }
+      }
+
+      const activePointers = new Map();
+      let lastPinchDist = null;
+
+      function setZoomDist(nextDist) {
+        state.camDist = Math.max(2.6, Math.min(20, nextDist));
+        if (zoomSlider) zoomSlider.value = state.camDist.toFixed(1);
+      }
+
+      host.addEventListener('pointerdown', (e) => {
+        activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (activePointers.size === 2) {
+          const pts = Array.from(activePointers.values());
+          lastPinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+          state.dragTarget = 'pinch';
+          host.style.cursor = 'zoom-in';
+          return;
+        }
+
+        state.lastPointer = { x: e.clientX, y: e.clientY };
+        if (isPointerNearMesh(venusMesh, e.clientX, e.clientY, 34)) {
+          state.dragTarget = 'venus';
+          state.playing = false;
+          btnPlay.textContent = '▶ 自動公転';
+          host.style.cursor = 'grabbing';
+        } else if (isPointerNearMesh(sunMesh, e.clientX, e.clientY, 44)) {
+          state.dragTarget = 'sun';
+          state.dragPlaneHit = intersectGroundPlane(e.clientX, e.clientY);
+          host.style.cursor = 'all-scroll';
+        } else {
+          state.dragTarget = 'cam';
+          host.style.cursor = 'move';
+        }
+      });
+
+      window.addEventListener('pointermove', (e) => {
+        if (activePointers.has(e.pointerId)) {
+          activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        }
+        if (state.dragTarget === 'pinch' && activePointers.size >= 2) {
+          const pts = Array.from(activePointers.values());
+          const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+          if (lastPinchDist && dist > 0) {
+            const scale = lastPinchDist / dist;
+            setZoomDist(state.camDist * scale);
+          }
+          lastPinchDist = dist;
+          return;
+        }
+        if (!state.dragTarget) return;
+        if (state.dragTarget === 'venus') {
+          angleFromPointer(e.clientX, e.clientY);
+        } else if (state.dragTarget === 'sun') {
+          const hit = intersectGroundPlane(e.clientX, e.clientY);
+          if (hit && state.dragPlaneHit) {
+            // 太陽をドラッグした方向にモデル全体（注視点）が追従するようパン移動
+            state.panOffset.x -= hit.x - state.dragPlaneHit.x;
+            state.panOffset.z -= hit.z - state.dragPlaneHit.z;
+            state.panOffset.x = Math.max(-8, Math.min(8, state.panOffset.x));
+            state.panOffset.z = Math.max(-8, Math.min(8, state.panOffset.z));
+            state.dragPlaneHit = hit;
+          }
+        } else if (state.dragTarget === 'cam') {
+          const dx = e.clientX - state.lastPointer.x;
+          const dy = e.clientY - state.lastPointer.y;
+          state.lastPointer = { x: e.clientX, y: e.clientY };
+          state.yaw = Math.max(-2.6, Math.min(2.6, state.yaw - dx * 0.008));
+          state.pitch = Math.max(0.14, Math.min(1.53, state.pitch + dy * 0.008));
+          yawSlider.value = String(Math.round(state.yaw * 180 / Math.PI));
+          pitchSlider.value = String(Math.round(state.pitch * 180 / Math.PI));
+        }
+      });
+
+      function releasePointer(pointerId) {
+        activePointers.delete(pointerId);
+        if (activePointers.size < 2) {
+          lastPinchDist = null;
+          if (state.dragTarget === 'pinch') state.dragTarget = null;
+        }
+        if (activePointers.size === 0) {
+          state.dragTarget = null;
+          state.dragPlaneHit = null;
+          host.style.cursor = 'grab';
+        }
+      }
+
+      window.addEventListener('pointerup', (e) => releasePointer(e.pointerId));
+      window.addEventListener('pointercancel', (e) => releasePointer(e.pointerId));
+
+      host.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        const factor = e.deltaY > 0 ? 1.12 : 0.89;
+        setZoomDist(state.camDist * factor);
+      }, { passive: false });
+
+      document.querySelectorAll('#presetBar button').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.playing = false;
+          btnPlay.textContent = '▶ 自動公転';
+          state.angleDeg = Number(btn.dataset.angle);
+          syncUI();
+        });
+      });
+
+      angleSlider.addEventListener('input', () => {
+        state.playing = false;
+        btnPlay.textContent = '▶ 自動公転';
+        state.angleDeg = Number(angleSlider.value);
+        syncUI();
+      });
+
+      yawSlider.addEventListener('input', () => {
+        state.yaw = Number(yawSlider.value) * Math.PI / 180;
+      });
+
+      pitchSlider.addEventListener('input', () => {
+        state.pitch = Number(pitchSlider.value) * Math.PI / 180;
+      });
+
+      zoomSlider.addEventListener('input', () => {
+        setZoomDist(Number(zoomSlider.value));
+      });
+
+      btnZoomIn.addEventListener('click', () => {
+        setZoomDist(state.camDist * 0.82);
+      });
+
+      btnZoomOut.addEventListener('click', () => {
+        setZoomDist(state.camDist * 1.22);
+      });
+
+      btnTopFit.addEventListener('click', () => {
+        state.yaw = 0;
+        state.pitch = 88 * Math.PI / 180;
+        setZoomDist(12.5);
+        yawSlider.value = '0';
+        pitchSlider.value = '88';
+      });
+
+      btnResetCam.addEventListener('click', () => {
+        state.yaw = DEFAULT_YAW_DEG * Math.PI / 180;
+        state.pitch = DEFAULT_PITCH_DEG * Math.PI / 180;
+        setZoomDist(7.4);
+        state.panOffset = { x: 0, y: 0, z: 0 };
+        WORLD.sunPos = [-2.45, 0, 0];
+        yawSlider.value = String(DEFAULT_YAW_DEG);
+        pitchSlider.value = String(DEFAULT_PITCH_DEG);
+        applySunCenter();
+      });
+
+      btnPlay.addEventListener('click', () => {
+        state.playing = !state.playing;
+        btnPlay.textContent = state.playing ? '⏸ 停止' : '▶ 自動公転';
+      });
+
+      btnGuides.addEventListener('click', () => {
+        state.showGuides = !state.showGuides;
+        btnGuides.classList.toggle('active', state.showGuides);
+      });
+
+      btnSizeRef.addEventListener('click', () => {
+        state.showSizeRef = !state.showSizeRef;
+        btnSizeRef.classList.toggle('active', state.showSizeRef);
+        lastObsKey = '';
+      });
+
+      chkEveningPin.addEventListener('change', () => {
+        state.showEveningPin = chkEveningPin.checked;
+      });
+
+      chkMorningPin.addEventListener('change', () => {
+        state.showMorningPin = chkMorningPin.checked;
+      });
+
+      chkEveningPin.checked = state.showEveningPin;
+      chkMorningPin.checked = state.showMorningPin;
+      initThree();
+      applySunCenter();
+      syncUI();
+
+      if (typeof ResizeObserver !== 'undefined') {
+        const ro = new ResizeObserver(() => {
+          markViewsDirty();
+        });
+        ro.observe(host);
+        ro.observe(obsCanvas);
+        ro.observe(skyCanvas);
+      }
+      window.addEventListener('resize', markViewsDirty);
+
+      let lastT = performance.now();
+      let rafId = 0;
+      function loop(now) {
+        if (document.hidden) {
+          rafId = requestAnimationFrame(loop);
+          return;
+        }
+        const dt = Math.min(0.05, (now - lastT) / 1000);
+        lastT = now;
+
+        if (state.playing) {
+          state.angleDeg = normDeg(state.angleDeg + dt * 26);
+          syncUI();
+        }
+
+        updateThreeScene();
+        drawObsView();
+        drawSkyView();
+        rafId = requestAnimationFrame(loop);
+      }
+
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) lastT = performance.now();
+      });
+
+      rafId = requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>
