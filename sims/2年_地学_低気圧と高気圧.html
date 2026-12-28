@@ -1,0 +1,1207 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>低気圧と高気圧 シミュレータ | 中学2年理科</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & Noto Sans JP -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;700;800&family=Noto+Sans+JP:wght@400;500;700;900&display=swap" rel="stylesheet">
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      font-family: 'Inter', 'Noto Sans JP', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #0f172a;
+      color: #f1f5f9;
+      overflow: hidden;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    /* タブレット・スマホで操作しやすい温度スライダー */
+    input[type="range"].temp-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 10px;
+      border-radius: 9999px;
+      outline: none;
+      cursor: pointer;
+      background: linear-gradient(90deg, #0284c7 0%, #38bdf8 28%, #facc15 55%, #fb923c 78%, #ef4444 100%);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+    }
+
+    input[type="range"].temp-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: #f8fafc;
+      border: 3px solid #0f172a;
+      box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.7), 0 2px 6px rgba(0, 0, 0, 0.45);
+      cursor: pointer;
+      transition: transform 0.12s ease;
+    }
+
+    input[type="range"].temp-slider::-webkit-slider-thumb:hover,
+    input[type="range"].temp-slider::-webkit-slider-thumb:active {
+      transform: scale(1.12);
+    }
+
+    input[type="range"].temp-slider::-moz-range-thumb {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: #f8fafc;
+      border: 3px solid #0f172a;
+      box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.7), 0 2px 6px rgba(0, 0, 0, 0.45);
+      cursor: pointer;
+    }
+
+    .preset-btn.active {
+      background: rgba(56, 189, 248, 0.22);
+      border-color: #38bdf8;
+      color: #e0f2fe;
+      box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.35);
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+  </style>
+</head>
+<body class="h-[100dvh] w-screen flex flex-col bg-[#0f172a] text-slate-100">
+
+  <!-- コンパクトなヘッダー -->
+  <header class="shrink-0 bg-[#1e293b]/95 border-b border-slate-700 px-3 sm:px-4 py-2">
+    <div class="max-w-6xl mx-auto flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-sky-400 to-rose-400 flex items-center justify-center shadow shrink-0">
+          <svg class="w-5 h-5 text-slate-950" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M9.59 4.59A2 2 0 1 1 11 8H2"></path>
+            <path d="M12.59 19.41A2 2 0 1 0 14 16H2"></path>
+            <path d="M17.73 7.73A2.5 2.5 0 1 1 19.5 12H2"></path>
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-sm sm:text-base font-bold text-slate-100 leading-tight truncate">
+            低気圧と高気圧 シミュレータ
+          </h1>
+          <p class="hidden md:block text-[11px] text-slate-400 leading-tight truncate">
+            海と陸の気温差から気圧差（高気圧・低気圧）が生まれ、風がふくしくみを調べよう
+          </p>
+        </div>
+      </div>
+
+      <button id="btn-reset" type="button"
+        class="shrink-0 px-3 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 active:scale-95 text-slate-100 text-xs font-bold border border-slate-600 transition">
+        リセット
+      </button>
+    </div>
+  </header>
+
+  <!-- メイン：2D断面キャンバス -->
+  <main class="flex-1 min-h-0 w-full max-w-6xl mx-auto px-2 sm:px-3 pt-2 pb-1.5 flex flex-col">
+    <div id="canvas-wrap" class="relative flex-1 min-h-0 w-full rounded-2xl overflow-hidden border border-slate-700 bg-slate-950 shadow-xl">
+      <canvas id="sim-canvas"></canvas>
+
+      <!-- 上部中央：温度比較・風向きバッジ -->
+      <div class="absolute top-2.5 left-1/2 -translate-x-1/2 z-10 pointer-events-none max-w-[94%]">
+        <div class="flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 px-3 py-1.5 rounded-full bg-slate-900/82 border border-slate-600/80 backdrop-blur-md shadow-lg">
+          <span id="compare-badge" class="text-xs sm:text-sm font-extrabold tracking-tight text-amber-300 whitespace-nowrap">
+            陸の方が +8℃ 高い
+          </span>
+          <span class="w-px h-3.5 bg-slate-600 hidden sm:inline-block"></span>
+          <span id="wind-badge" class="text-xs sm:text-sm font-bold text-sky-300 whitespace-nowrap">
+            海風（海 → 陸）
+          </span>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- 下部コントロールパネル -->
+  <footer class="shrink-0 w-full max-w-6xl mx-auto px-2 sm:px-3 pb-2">
+    <div class="bg-[#1e293b] border border-slate-700 rounded-2xl px-3 py-2.5 shadow-lg flex flex-col gap-2">
+
+      <!-- 1行目：プリセット & 表示切替 -->
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <span class="text-[11px] font-bold text-slate-400 mr-0.5">プリセット</span>
+          <button type="button" data-preset="day" class="preset-btn active px-2.5 py-1 rounded-lg border border-slate-600 bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200 transition active:scale-95">
+            昼（海風）
+          </button>
+          <button type="button" data-preset="calm" class="preset-btn px-2.5 py-1 rounded-lg border border-slate-600 bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200 transition active:scale-95">
+            朝・夕（無風）
+          </button>
+          <button type="button" data-preset="night" class="preset-btn px-2.5 py-1 rounded-lg border border-slate-600 bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200 transition active:scale-95">
+            夜（陸風）
+          </button>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+          <label class="flex items-center gap-1.5 cursor-pointer text-slate-200 hover:text-white">
+            <input type="checkbox" id="toggle-pressure" checked class="w-4 h-4 accent-sky-400 cursor-pointer">
+            <span class="font-medium">気圧（H/L）</span>
+          </label>
+          <label class="flex items-center gap-1.5 cursor-pointer text-slate-200 hover:text-white">
+            <input type="checkbox" id="toggle-arrows" checked class="w-4 h-4 accent-sky-400 cursor-pointer">
+            <span class="font-medium">風の矢印</span>
+          </label>
+          <label class="flex items-center gap-1.5 cursor-pointer text-slate-200 hover:text-white">
+            <input type="checkbox" id="toggle-particles" checked class="w-4 h-4 accent-sky-400 cursor-pointer">
+            <span class="font-medium">空気の粒</span>
+          </label>
+          <label class="flex items-center gap-1.5 cursor-pointer text-slate-200 hover:text-white">
+            <input type="checkbox" id="toggle-upper" class="w-4 h-4 accent-amber-400 cursor-pointer">
+            <span class="font-medium">上空の風</span>
+          </label>
+        </div>
+      </div>
+
+      <!-- 2行目：海・陸の気温スライダー（Canvasの左=海 / 右=陸と対応） -->
+      <div class="grid grid-cols-2 gap-3 sm:gap-5 items-center bg-[#0f172a]/70 border border-slate-700/80 rounded-xl px-3 py-2">
+        <!-- 左：海の気温 -->
+        <div class="flex flex-col gap-1 min-w-0">
+          <div class="flex items-center justify-between gap-2">
+            <label for="slider-sea" class="flex items-center gap-1.5 text-xs font-bold text-sky-300 truncate">
+              <span class="inline-block w-2.5 h-2.5 rounded-full bg-sky-400 shrink-0"></span>
+              海の気温
+              <span id="sea-high-chip" class="hidden px-1.5 py-0.5 rounded bg-rose-500/25 border border-rose-400/60 text-rose-200 text-[10px] leading-none">高い</span>
+            </label>
+            <span id="val-sea" class="text-sm sm:text-base font-extrabold tabular-nums text-sky-200 leading-none">22℃</span>
+          </div>
+          <input id="slider-sea" type="range" min="0" max="40" step="1" value="22" class="temp-slider">
+        </div>
+
+        <!-- 右：陸の気温 -->
+        <div class="flex flex-col gap-1 min-w-0">
+          <div class="flex items-center justify-between gap-2">
+            <label for="slider-land" class="flex items-center gap-1.5 text-xs font-bold text-amber-300 truncate">
+              <span class="inline-block w-2.5 h-2.5 rounded-full bg-amber-400 shrink-0"></span>
+              陸の気温
+              <span id="land-high-chip" class="px-1.5 py-0.5 rounded bg-rose-500/25 border border-rose-400/60 text-rose-200 text-[10px] leading-none">高い</span>
+            </label>
+            <span id="val-land" class="text-sm sm:text-base font-extrabold tabular-nums text-orange-300 leading-none">30℃</span>
+          </div>
+          <input id="slider-land" type="range" min="0" max="40" step="1" value="30" class="temp-slider">
+        </div>
+      </div>
+
+      <!-- 3行目：自動解説 & 注釈 -->
+      <div class="flex flex-col gap-1">
+        <div class="rounded-lg bg-slate-900/75 border border-slate-700/70 px-3 py-1.5 text-[11px] sm:text-xs text-slate-200 leading-snug">
+          <span id="summary-text">
+            陸の方が暖かいため上昇気流が起きて「低気圧(L)」になり、冷たい海側の「高気圧(H)」から陸へ向かって「海風」が吹きます。
+          </span>
+        </div>
+        <p class="text-[10px] text-slate-400 text-center leading-tight">
+          ※しくみを理解しやすくするため、空気の粒の密度・動き・上昇や下降気流の高さはデフォルメされています。
+        </p>
+      </div>
+
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // === プリセット定義 ===
+      const PRESETS = {
+        day:   { sea: 22, land: 30, label: '昼（海風）' },
+        calm:  { sea: 20, land: 20, label: '朝・夕（無風）' },
+        night: { sea: 18, land: 10, label: '夜（陸風）' },
+      };
+
+      // === 状態 ===
+      const state = {
+        seaTemp: PRESETS.day.sea,
+        landTemp: PRESETS.day.land,
+        showPressure: true,
+        showArrows: true,
+        showParticles: true,
+        showUpper: false,
+        activePreset: 'day',
+        // 空の明るさ補間値 (-1: 夜, 0: 朝・夕, +1: 昼)
+        skyModeCurrent: 1,
+      };
+
+      // === DOM取得 ===
+      const canvasWrap = document.getElementById('canvas-wrap');
+      const canvas = document.getElementById('sim-canvas');
+      const ctx = canvas.getContext('2d');
+
+      const sliderSea = document.getElementById('slider-sea');
+      const sliderLand = document.getElementById('slider-land');
+      const valSea = document.getElementById('val-sea');
+      const valLand = document.getElementById('val-land');
+      const seaHighChip = document.getElementById('sea-high-chip');
+      const landHighChip = document.getElementById('land-high-chip');
+
+      const compareBadge = document.getElementById('compare-badge');
+      const windBadge = document.getElementById('wind-badge');
+      const summaryText = document.getElementById('summary-text');
+
+      const togglePressure = document.getElementById('toggle-pressure');
+      const toggleArrows = document.getElementById('toggle-arrows');
+      const toggleParticles = document.getElementById('toggle-particles');
+      const toggleUpper = document.getElementById('toggle-upper');
+      const btnReset = document.getElementById('btn-reset');
+      const presetBtns = Array.from(document.querySelectorAll('.preset-btn'));
+
+      // === キャンバスサイズ ===
+      let W = 800;
+      let H = 400;
+      let dpr = 1;
+
+      // === 星データ（夜空用） ===
+      const stars = Array.from({ length: 48 }, (_, i) => ({
+        x: ((i * 73.13) % 97 + 1.5) / 100,
+        y: ((i * 41.79) % 52 + 2) / 100,
+        r: (i % 3 === 0 ? 1.8 : i % 2 === 0 ? 1.3 : 0.9),
+        phase: i * 1.13,
+      }));
+
+      // === 空気粒子データ（正規化ループ座標 t: 0〜1） ===
+      const PARTICLE_COUNT = 128;
+      const particles = Array.from({ length: PARTICLE_COUNT }, (_, i) => ({
+        t: Math.random(),                    // 対流ループ上の位相 (0..1)
+        lane: (Math.random() - 0.5) * 2,     // 流路の幅方向のオフセット (-1..1)
+        rx: Math.random(),                   // 無風時・ランダム漂い用X
+        ry: Math.random(),                   // 無風時・ランダム漂い用Y
+        jitterSeed: Math.random() * Math.PI * 2,
+        speedMul: 0.78 + Math.random() * 0.44,
+        baseR: 2.3 + (i % 3) * 0.55,
+      }));
+
+      // === 色・数値ヘルパー ===
+      function clamp(v, min, max) {
+        return Math.max(min, Math.min(max, v));
+      }
+
+      function lerp(a, b, t) {
+        return a + (b - a) * t;
+      }
+
+      function lerpColor(c1, c2, t) {
+        const k = clamp(t, 0, 1);
+        const r = Math.round(lerp(c1[0], c2[0], k));
+        const g = Math.round(lerp(c1[1], c2[1], k));
+        const b = Math.round(lerp(c1[2], c2[2], k));
+        return `rgb(${r}, ${g}, ${b})`;
+      }
+
+      function tempToRgb(temp) {
+        // 0℃(青) -> 15℃(水色) -> 22℃(黄緑/黄) -> 30℃(橙) -> 40℃(赤)
+        const stops = [
+          { t: 0,  c: [37, 99, 235] },
+          { t: 12, c: [56, 189, 248] },
+          { t: 20, c: [250, 204, 21] },
+          { t: 30, c: [249, 115, 22] },
+          { t: 40, c: [239, 68, 68] },
+        ];
+        const v = clamp(temp, 0, 40);
+        for (let i = 0; i < stops.length - 1; i++) {
+          const a = stops[i];
+          const b = stops[i + 1];
+          if (v >= a.t && v <= b.t) {
+            const k = (v - a.t) / (b.t - a.t);
+            return [
+              Math.round(lerp(a.c[0], b.c[0], k)),
+              Math.round(lerp(a.c[1], b.c[1], k)),
+              Math.round(lerp(a.c[2], b.c[2], k)),
+            ];
+          }
+        }
+        return stops[stops.length - 1].c;
+      }
+
+      function tempToCss(temp, alpha = 1) {
+        const [r, g, b] = tempToRgb(temp);
+        return alpha === 1 ? `rgb(${r}, ${g}, ${b})` : `rgba(${r}, ${g}, ${b}, ${alpha})`;
+      }
+
+      function getWindStrength(diff) {
+        // |diff| 0 -> 0, 8 -> 約0.67, 15以上 -> 1.0
+        return clamp(Math.abs(diff) / 12, 0, 1);
+      }
+
+      function getTargetSkyMode(diff) {
+        // プリセットが効いている場合もdiffと整合
+        if (Math.abs(diff) <= 1) return 0;
+        if (diff > 1) return clamp((diff - 1) / 5, 0.35, 1);
+        return -clamp((-diff - 1) / 5, 0.35, 1);
+      }
+
+      // === UI更新 ===
+      function updateUI() {
+        const sea = state.seaTemp;
+        const land = state.landTemp;
+        const diff = land - sea;
+
+        sliderSea.value = sea;
+        sliderLand.value = land;
+        valSea.textContent = `${sea}℃`;
+        valLand.textContent = `${land}℃`;
+        valSea.style.color = tempToCss(sea);
+        valLand.style.color = tempToCss(land);
+
+        // どちらが高いかの小さなバッジ
+        seaHighChip.classList.toggle('hidden', diff >= 0);
+        landHighChip.classList.toggle('hidden', diff <= 0);
+
+        if (diff > 0) {
+          compareBadge.textContent = `陸の方が +${diff}℃ 高い`;
+          compareBadge.className = 'text-xs sm:text-sm font-extrabold tracking-tight text-amber-300 whitespace-nowrap';
+          windBadge.textContent = '海風（海 → 陸）';
+          windBadge.className = 'text-xs sm:text-sm font-bold text-sky-300 whitespace-nowrap';
+          summaryText.innerHTML =
+            '陸の方が暖かいため、陸上の空気が温められて膨張し上昇気流が起きて<strong class="text-rose-300">低気圧（L）</strong>になります。冷たい海側の<strong class="text-sky-300">高気圧（H）</strong>から陸へ向かって<strong class="text-sky-200">「海風」</strong>が吹きます。';
+        } else if (diff < 0) {
+          const absD = Math.abs(diff);
+          compareBadge.textContent = `海の方が +${absD}℃ 高い`;
+          compareBadge.className = 'text-xs sm:text-sm font-extrabold tracking-tight text-sky-300 whitespace-nowrap';
+          windBadge.textContent = '陸風（陸 → 海）';
+          windBadge.className = 'text-xs sm:text-sm font-bold text-amber-300 whitespace-nowrap';
+          summaryText.innerHTML =
+            '海の方が暖かいため、海上の空気が温められて膨張し上昇気流が起きて<strong class="text-rose-300">低気圧（L）</strong>になります。冷えた陸側の<strong class="text-sky-300">高気圧（H）</strong>から海へ向かって<strong class="text-amber-200">「陸風」</strong>が吹きます。';
+        } else {
+          compareBadge.textContent = '温度差 0℃（同じ気温）';
+          compareBadge.className = 'text-xs sm:text-sm font-extrabold tracking-tight text-slate-200 whitespace-nowrap';
+          windBadge.textContent = 'ほぼ無風';
+          windBadge.className = 'text-xs sm:text-sm font-bold text-slate-300 whitespace-nowrap';
+          summaryText.innerHTML =
+            '海と陸の気温が同じなので、上昇気流や下降気流が起きず気圧差もほとんど生まれません。そのため、風はほとんど吹きません（朝・夕の「なぎ」の状態）。';
+        }
+
+        presetBtns.forEach(btn => {
+          btn.classList.toggle('active', btn.dataset.preset === state.activePreset);
+        });
+      }
+
+      // === イベント ===
+      function onSliderInput() {
+        state.seaTemp = parseInt(sliderSea.value, 10);
+        state.landTemp = parseInt(sliderLand.value, 10);
+
+        // スライダーがプリセット値と一致しているか判定
+        let matched = null;
+        for (const [key, p] of Object.entries(PRESETS)) {
+          if (state.seaTemp === p.sea && state.landTemp === p.land) {
+            matched = key;
+            break;
+          }
+        }
+        state.activePreset = matched;
+        updateUI();
+      }
+
+      sliderSea.addEventListener('input', onSliderInput);
+      sliderLand.addEventListener('input', onSliderInput);
+
+      presetBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+          const key = btn.dataset.preset;
+          const p = PRESETS[key];
+          if (!p) return;
+          state.seaTemp = p.sea;
+          state.landTemp = p.land;
+          state.activePreset = key;
+          updateUI();
+        });
+      });
+
+      togglePressure.addEventListener('change', () => { state.showPressure = togglePressure.checked; });
+      toggleArrows.addEventListener('change', () => { state.showArrows = toggleArrows.checked; });
+      toggleParticles.addEventListener('change', () => { state.showParticles = toggleParticles.checked; });
+      toggleUpper.addEventListener('change', () => { state.showUpper = toggleUpper.checked; });
+
+      btnReset.addEventListener('click', () => {
+        state.seaTemp = PRESETS.day.sea;
+        state.landTemp = PRESETS.day.land;
+        state.activePreset = 'day';
+        state.showPressure = true;
+        state.showArrows = true;
+        state.showParticles = true;
+        state.showUpper = false;
+        togglePressure.checked = true;
+        toggleArrows.checked = true;
+        toggleParticles.checked = true;
+        toggleUpper.checked = false;
+        updateUI();
+      });
+
+      // === リサイズ処理 ===
+      function resize() {
+        const rect = canvasWrap.getBoundingClientRect();
+        W = Math.max(300, Math.floor(rect.width));
+        H = Math.max(220, Math.floor(rect.height));
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.round(W * dpr);
+        canvas.height = Math.round(H * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+
+      if (typeof ResizeObserver !== 'undefined') {
+        const ro = new ResizeObserver(resize);
+        ro.observe(canvasWrap);
+      }
+      window.addEventListener('resize', resize);
+
+      // === 描画用ヘルパー ===
+      function drawRoundRect(x, y, w, h, r) {
+        const rr = Math.min(r, w / 2, h / 2);
+        ctx.beginPath();
+        ctx.moveTo(x + rr, y);
+        ctx.arcTo(x + w, y, x + w, y + h, rr);
+        ctx.arcTo(x + w, y + h, x, y + h, rr);
+        ctx.arcTo(x, y + h, x, y, rr);
+        ctx.arcTo(x, y, x + w, y, rr);
+        ctx.closePath();
+      }
+
+      function drawArrowHead(x, y, angle, size, color, alpha = 1) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(angle);
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.moveTo(size * 0.75, 0);
+        ctx.lineTo(-size * 0.6, -size * 0.52);
+        ctx.lineTo(-size * 0.28, 0);
+        ctx.lineTo(-size * 0.6, size * 0.52);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // === 空と天体の描画 ===
+      function drawSky(groundY, skyMode, timeSec) {
+        // skyMode: -1(夜) <-> 0(朝・夕) <-> +1(昼)
+        const nightTop = [11, 21, 48];
+        const nightBot = [29, 53, 94];
+        const duskTop  = [44, 49, 92];
+        const duskBot  = [224, 126, 86];
+        const dayTop   = [26, 108, 186];
+        const dayBot   = [147, 212, 245];
+
+        let topColor, botColor;
+        if (skyMode >= 0) {
+          topColor = lerpColor(duskTop, dayTop, skyMode);
+          botColor = lerpColor(duskBot, dayBot, skyMode);
+        } else {
+          const k = -skyMode;
+          topColor = lerpColor(duskTop, nightTop, k);
+          botColor = lerpColor(duskBot, nightBot, k);
+        }
+
+        const grad = ctx.createLinearGradient(0, 0, 0, groundY);
+        grad.addColorStop(0, topColor);
+        grad.addColorStop(1, botColor);
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, W, groundY + 4);
+
+        // 星（夜にフェードイン）
+        const starAlpha = clamp((-skyMode - 0.1) / 0.7, 0, 1);
+        if (starAlpha > 0.01) {
+          stars.forEach(s => {
+            const twinkle = 0.6 + 0.4 * Math.sin(timeSec * 2.1 + s.phase);
+            ctx.fillStyle = `rgba(241, 245, 249, ${starAlpha * twinkle * 0.85})`;
+            ctx.beginPath();
+            ctx.arc(s.x * W, s.y * groundY, s.r, 0, Math.PI * 2);
+            ctx.fill();
+          });
+        }
+
+        // 太陽（昼・夕方）
+        const sunAlpha = clamp((skyMode + 0.35) / 0.85, 0, 1);
+        if (sunAlpha > 0.02) {
+          const sunX = W * 0.83;
+          const sunY = lerp(groundY * 0.56, groundY * 0.22, clamp((skyMode + 0.3) / 1.3, 0, 1));
+          const sunR = clamp(Math.min(W, H) * 0.055, 18, 30);
+          ctx.save();
+          ctx.globalAlpha = sunAlpha;
+          const halo = ctx.createRadialGradient(sunX, sunY, sunR * 0.5, sunX, sunY, sunR * 2.6);
+          halo.addColorStop(0, 'rgba(253, 224, 71, 0.75)');
+          halo.addColorStop(0.45, 'rgba(251, 191, 36, 0.25)');
+          halo.addColorStop(1, 'rgba(251, 191, 36, 0)');
+          ctx.fillStyle = halo;
+          ctx.beginPath();
+          ctx.arc(sunX, sunY, sunR * 2.6, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = skyMode > 0.2 ? '#fef08a' : '#fdba74';
+          ctx.beginPath();
+          ctx.arc(sunX, sunY, sunR, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // 月（夜）
+        const moonAlpha = clamp((-skyMode - 0.15) / 0.6, 0, 1);
+        if (moonAlpha > 0.02) {
+          const moonX = W * 0.84;
+          const moonY = groundY * 0.22;
+          const moonR = clamp(Math.min(W, H) * 0.046, 15, 25);
+          ctx.save();
+          ctx.globalAlpha = moonAlpha;
+          const mGlow = ctx.createRadialGradient(moonX, moonY, moonR * 0.4, moonX, moonY, moonR * 2.2);
+          mGlow.addColorStop(0, 'rgba(254, 249, 195, 0.4)');
+          mGlow.addColorStop(1, 'rgba(254, 249, 195, 0)');
+          ctx.fillStyle = mGlow;
+          ctx.beginPath();
+          ctx.arc(moonX, moonY, moonR * 2.2, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = '#fef9c3';
+          ctx.beginPath();
+          ctx.arc(moonX, moonY, moonR, 0, Math.PI * 2);
+          ctx.fill();
+
+          // 三日月風の影
+          ctx.fillStyle = topColor;
+          ctx.beginPath();
+          ctx.arc(moonX + moonR * 0.38, moonY - moonR * 0.18, moonR * 0.82, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // さりげない時間帯ラベル（右上：狭い画面では中央バッジとの重なりを避けて非表示）
+        if (W >= 620) {
+          const timeLabel = skyMode >= 0.3 ? '☀ 昼のイメージ' : skyMode <= -0.3 ? '🌙 夜のイメージ' : '🌅 朝・夕のイメージ';
+          ctx.save();
+          ctx.font = `700 ${clamp(W * 0.015, 10, 12)}px "Noto Sans JP", sans-serif`;
+          const tw = ctx.measureText(timeLabel).width;
+          const lx = W - tw - 26;
+          const ly = 12;
+          drawRoundRect(lx, ly, tw + 16, 22, 11);
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.58)';
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(226, 232, 240, 0.22)';
+          ctx.lineWidth = 1;
+          ctx.stroke();
+          ctx.fillStyle = '#f8fafc';
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(timeLabel, lx + 8, ly + 11.5);
+          ctx.restore();
+        }
+      }
+
+      // === 地表付近のサーモ（暖気・冷気）発光 ===
+      function drawSurfaceThermalGlow(groundY, coastX, seaTemp, landTemp) {
+        const diff = landTemp - seaTemp;
+        const absDiff = Math.abs(diff);
+        const glowH = groundY * 0.42;
+
+        // 海側の熱気/冷気
+        const seaAlpha = 0.16 + clamp(absDiff / 20, 0, 0.2);
+        const seaColor = diff < 0
+          ? '251, 146, 60'   // 海が暖かい
+          : diff > 0
+            ? '56, 189, 248' // 海が冷たい
+            : '148, 163, 184';
+        const gSea = ctx.createLinearGradient(0, groundY, 0, groundY - glowH);
+        gSea.addColorStop(0, `rgba(${seaColor}, ${seaAlpha})`);
+        gSea.addColorStop(1, `rgba(${seaColor}, 0)`);
+        ctx.fillStyle = gSea;
+        ctx.fillRect(0, groundY - glowH, coastX, glowH);
+
+        // 陸側の熱気/冷気
+        const landAlpha = 0.16 + clamp(absDiff / 20, 0, 0.22);
+        const landColor = diff > 0
+          ? '251, 113, 133'  // 陸が暖かい
+          : diff < 0
+            ? '56, 189, 248' // 陸が冷たい
+            : '148, 163, 184';
+        const gLand = ctx.createLinearGradient(0, groundY, 0, groundY - glowH);
+        gLand.addColorStop(0, `rgba(${landColor}, ${landAlpha})`);
+        gLand.addColorStop(1, `rgba(${landColor}, 0)`);
+        ctx.fillStyle = gLand;
+        ctx.fillRect(coastX, groundY - glowH, W - coastX, glowH);
+      }
+
+      // === 海と陸の断面描画 ===
+      function drawSeaAndLand(groundY, coastX, timeSec, skyMode) {
+        const diff = state.landTemp - state.seaTemp;
+
+        // --- 海（左） ---
+        const seaGrad = ctx.createLinearGradient(0, groundY, 0, H);
+        if (skyMode >= 0) {
+          seaGrad.addColorStop(0, lerpColor([28, 92, 152], [14, 132, 199], skyMode));
+          seaGrad.addColorStop(1, '#0b2545');
+        } else {
+          seaGrad.addColorStop(0, lerpColor([28, 92, 152], [16, 46, 86], -skyMode));
+          seaGrad.addColorStop(1, '#061326');
+        }
+        ctx.fillStyle = seaGrad;
+        ctx.beginPath();
+        ctx.moveTo(0, groundY);
+        const waveCount = 8;
+        const step = coastX / waveCount;
+        for (let i = 0; i <= waveCount; i++) {
+          const x = i * step;
+          const amp = 2.2 + getWindStrength(diff) * 2.5;
+          const dir = diff >= 0 ? -1 : 1;
+          const y = groundY + Math.sin(i * 1.1 + timeSec * 2.6 * dir) * amp;
+          ctx.lineTo(x, y);
+        }
+        ctx.lineTo(coastX + 20, groundY + 12);
+        ctx.lineTo(coastX + 20, H);
+        ctx.lineTo(0, H);
+        ctx.closePath();
+        ctx.fill();
+
+        // 水面のハイライト線
+        ctx.strokeStyle = 'rgba(186, 230, 253, 0.55)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        for (let i = 0; i <= waveCount; i++) {
+          const x = i * step;
+          const amp = 2.2 + getWindStrength(diff) * 2.5;
+          const dir = diff >= 0 ? -1 : 1;
+          const y = groundY + Math.sin(i * 1.1 + timeSec * 2.6 * dir) * amp;
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+
+        // 水面の温度 tint バー（さりげない視覚ヒント）
+        ctx.fillStyle = tempToCss(state.seaTemp, 0.25);
+        ctx.fillRect(0, groundY, coastX, 6);
+
+        // --- 陸（右） ---
+        const landGrad = ctx.createLinearGradient(0, groundY, 0, H);
+        const grassTop = lerpColor([72, 118, 72], [116, 168, 86], clamp((skyMode + 1) / 2, 0, 1));
+        const soilMid  = lerpColor([82, 58, 42], [122, 86, 56], clamp((skyMode + 1) / 2, 0, 1));
+        landGrad.addColorStop(0, grassTop);
+        landGrad.addColorStop(0.24, soilMid);
+        landGrad.addColorStop(1, '#2f2119');
+
+        ctx.fillStyle = landGrad;
+        ctx.beginPath();
+        ctx.moveTo(coastX - 10, groundY + 8);
+        ctx.quadraticCurveTo(coastX + 18, groundY - 2, coastX + 46, groundY);
+        ctx.lineTo(W, groundY - 4);
+        ctx.lineTo(W, H);
+        ctx.lineTo(coastX - 24, H);
+        ctx.closePath();
+        ctx.fill();
+
+        // 砂浜エッジ
+        ctx.strokeStyle = 'rgba(253, 230, 138, 0.55)';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(coastX - 8, groundY + 7);
+        ctx.quadraticCurveTo(coastX + 18, groundY - 2, coastX + 44, groundY);
+        ctx.stroke();
+
+        // 陸面の温度 tint バー
+        ctx.fillStyle = tempToCss(state.landTemp, 0.28);
+        ctx.fillRect(coastX + 34, groundY - 2, W - (coastX + 34), 6);
+
+        // さりげない木（風の強さで少し揺れる）
+        const windSigned = Math.sign(diff) * getWindStrength(diff); // +:海風(左→右へ揺らす), -:陸風(右→左へ揺らす)
+        const treePositions = [
+          { x: coastX + (W - coastX) * 0.28, s: 0.9 },
+          { x: coastX + (W - coastX) * 0.72, s: 1.05 },
+        ];
+        treePositions.forEach((tp, idx) => {
+          const sway = windSigned * 9 + Math.sin(timeSec * (2 + Math.abs(windSigned) * 3) + idx) * (1 + Math.abs(windSigned) * 2.5);
+          const baseY = groundY - 1;
+          const trunkH = 22 * tp.s;
+          ctx.save();
+          // 幹
+          ctx.strokeStyle = '#5c3d28';
+          ctx.lineWidth = 5 * tp.s;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(tp.x, baseY);
+          ctx.quadraticCurveTo(tp.x + sway * 0.25, baseY - trunkH * 0.5, tp.x + sway * 0.6, baseY - trunkH);
+          ctx.stroke();
+          // 葉
+          const crownX = tp.x + sway * 0.75;
+          const crownY = baseY - trunkH - 6 * tp.s;
+          ctx.fillStyle = skyMode >= 0 ? '#2f855a' : '#22543d';
+          ctx.beginPath();
+          ctx.arc(crownX, crownY, 13 * tp.s, 0, Math.PI * 2);
+          ctx.arc(crownX - 8 * tp.s, crownY + 4 * tp.s, 9 * tp.s, 0, Math.PI * 2);
+          ctx.arc(crownX + 8 * tp.s, crownY + 4 * tp.s, 9 * tp.s, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        });
+      }
+
+      // === 対流ループ座標 ===
+      function getBadgeBaseRadius(strength) {
+        return clamp(Math.min(W, H) * 0.056, 20, 29) + strength * 4;
+      }
+
+      function getLoopGeometry(groundY, coastX) {
+        const seaCenterX = coastX * 0.48;
+        const landCenterX = coastX + (W - coastX) * 0.52;
+        const lowY = groundY - clamp(groundY * 0.19, 38, 60);
+        const highY = clamp(groundY * 0.25, 62, 92);
+        return { seaCenterX, landCenterX, lowY, highY };
+      }
+
+      // 対流パス上の座標を返す（dir: +1 は海風ループ＝陸で上昇・海で下降）
+      function sampleLoopPoint(t, dir, geo, laneOffset) {
+        const u = ((t % 1) + 1) % 1;
+        const leftX = geo.seaCenterX;
+        const rightX = geo.landCenterX;
+        const lowY = geo.lowY;
+        const highY = geo.highY;
+        const spreadX = laneOffset * clamp((rightX - leftX) * 0.08, 12, 28);
+        const spreadY = laneOffset * clamp((lowY - highY) * 0.09, 10, 22);
+
+        // u: 0→0.28 地上移動, 0.28→0.52 暖かい側で上昇, 0.52→0.78 上空移動, 0.78→1.00 冷たい側で下降
+        let x, y, region;
+        if (dir >= 0) {
+          // 海風ループ：下を左→右、右を上昇、上を右→左、左を下降
+          if (u < 0.28) {
+            const p = u / 0.28;
+            x = lerp(leftX, rightX, p);
+            y = lowY + spreadY;
+            region = 'surface';
+          } else if (u < 0.50) {
+            const p = (u - 0.28) / 0.22;
+            const ep = 0.5 - 0.5 * Math.cos(Math.PI * p);
+            x = rightX + spreadX * (1 + ep * 0.55); // 上空へ行くほど少し広がる
+            y = lerp(lowY, highY, p);
+            region = 'up';
+          } else if (u < 0.78) {
+            const p = (u - 0.50) / 0.28;
+            x = lerp(rightX, leftX, p);
+            y = highY + spreadY;
+            region = 'upper';
+          } else {
+            const p = (u - 0.78) / 0.22;
+            x = leftX + spreadX * (1 - p * 0.25); // 下降して集まる
+            y = lerp(highY, lowY, p);
+            region = 'down';
+          }
+        } else {
+          // 陸風ループ：下を右→左、左を上昇、上を左→右、右を下降
+          if (u < 0.28) {
+            const p = u / 0.28;
+            x = lerp(rightX, leftX, p);
+            y = lowY + spreadY;
+            region = 'surface';
+          } else if (u < 0.50) {
+            const p = (u - 0.28) / 0.22;
+            const ep = 0.5 - 0.5 * Math.cos(Math.PI * p);
+            x = leftX + spreadX * (1 + ep * 0.55);
+            y = lerp(lowY, highY, p);
+            region = 'up';
+          } else if (u < 0.78) {
+            const p = (u - 0.50) / 0.28;
+            x = lerp(leftX, rightX, p);
+            y = highY + spreadY;
+            region = 'upper';
+          } else {
+            const p = (u - 0.78) / 0.22;
+            x = rightX + spreadX * (1 - p * 0.25);
+            y = lerp(highY, lowY, p);
+            region = 'down';
+          }
+        }
+        return { x, y, region };
+      }
+
+      // === 空気の粒の更新・描画 ===
+      function updateAndDrawParticles(dt, timeSec, groundY, coastX, diff) {
+        const strength = getWindStrength(diff);
+        const dir = diff >= 0 ? 1 : -1;
+        const geo = getLoopGeometry(groundY, coastX);
+
+        if (!state.showParticles) {
+          // 停止中も位相だけ軽く進めないでおく（復帰時自然）
+          return;
+        }
+
+        const loopSpeed = 0.055 + strength * 0.19;
+
+        for (let i = 0; i < particles.length; i++) {
+          const p = particles[i];
+          let x, y, tempHere, jitterAmp;
+
+          if (strength < 0.02) {
+            // 無風時：均等に漂う
+            x = (0.08 + p.rx * 0.84) * W + Math.sin(timeSec * 0.8 + p.jitterSeed) * 6;
+            y = (0.16 + p.ry * 0.74) * groundY + Math.cos(timeSec * 0.7 + p.jitterSeed * 1.3) * 5;
+            tempHere = lerp(state.seaTemp, state.landTemp, x / W);
+            jitterAmp = 0;
+          } else {
+            p.t = (p.t + dt * loopSpeed * p.speedMul) % 1;
+            const pos = sampleLoopPoint(p.t, dir, geo, p.lane);
+            x = pos.x;
+            y = pos.y;
+            tempHere = x < coastX ? state.seaTemp : state.landTemp;
+            // 暖かい側ほど熱運動でプルプル活発に
+            const isWarm = (dir > 0 && x >= coastX) || (dir < 0 && x < coastX);
+            jitterAmp = isWarm ? 2.5 + strength * 4.5 : 0.8 + strength * 1.2;
+            x += Math.sin(timeSec * 6.5 + p.jitterSeed) * jitterAmp;
+            y += Math.cos(timeSec * 7.2 + p.jitterSeed * 1.4) * jitterAmp;
+
+            // 上空トグルOFFのときは上空の粒子を少し控えめにして地上に集中させる
+            if (!state.showUpper && pos.region === 'upper') {
+              ctx.globalAlpha = 0.25;
+            } else {
+              ctx.globalAlpha = 0.78;
+            }
+          }
+
+          if (strength < 0.02) {
+            ctx.globalAlpha = 0.62;
+          }
+
+          const c = tempToRgb(tempHere);
+          ctx.fillStyle = `rgb(${Math.round(lerp(c[0], 255, 0.55))}, ${Math.round(lerp(c[1], 255, 0.55))}, ${Math.round(lerp(c[2], 255, 0.55))})`;
+          ctx.beginPath();
+          ctx.arc(x, y, p.baseR, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+      }
+
+      // === 循環矢印（地上の風・上昇／下降気流・上空の風） ===
+      function drawMovingChevrons(x1, y1, x2, y2, count, speed, phase, color, lw, headSize) {
+        const dx = x2 - x1;
+        const dy = y2 - y1;
+        const angle = Math.atan2(dy, dx);
+
+        // ガイド線（うっすら）
+        ctx.save();
+        ctx.strokeStyle = color;
+        ctx.globalAlpha = 0.32;
+        ctx.lineWidth = lw;
+        ctx.lineCap = 'round';
+        ctx.setLineDash([8, 8]);
+        ctx.lineDashOffset = -phase * 48;
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+        ctx.restore();
+
+        // 流れる矢印ヘッド
+        for (let i = 0; i < count; i++) {
+          const u = ((i / count) + phase * speed) % 1;
+          const px = lerp(x1, x2, u);
+          const py = lerp(y1, y2, u);
+          const fade = Math.sin(u * Math.PI);
+          drawArrowHead(px, py, angle, headSize, color, 0.35 + fade * 0.65);
+        }
+      }
+
+      function drawWindArrows(groundY, coastX, diff, timeSec) {
+        if (!state.showArrows) return;
+        const strength = getWindStrength(diff);
+        if (strength < 0.02) return;
+
+        const dir = diff >= 0 ? 1 : -1;
+        const geo = getLoopGeometry(groundY, coastX);
+        const speed = 0.25 + strength * 0.65;
+        const lw = 2.5 + strength * 3.5;
+        const headSize = 10 + strength * 7;
+        const countHoriz = strength > 0.55 ? 4 : strength > 0.25 ? 3 : 2;
+
+        // 地上の風（H → L）
+        const surfColor = '#e0f2fe';
+        const badgePad = state.showPressure ? getBadgeBaseRadius(strength) + 10 : 20;
+        const sx1 = dir > 0 ? geo.seaCenterX + badgePad : geo.landCenterX - badgePad;
+        const sx2 = dir > 0 ? geo.landCenterX - badgePad : geo.seaCenterX + badgePad;
+        if (Math.abs(sx2 - sx1) > 20) {
+          drawMovingChevrons(sx1, geo.lowY, sx2, geo.lowY, countHoriz, speed, timeSec, surfColor, lw, headSize);
+        }
+
+        // 地上の風ラベル
+        const windLabel = dir > 0 ? '海風（H → L）' : '陸風（H → L）';
+        ctx.save();
+        ctx.font = `800 ${clamp(W * 0.017, 11, 14)}px "Noto Sans JP", sans-serif`;
+        const wlw = ctx.measureText(windLabel).width;
+        const lx = (geo.seaCenterX + geo.landCenterX) / 2 - wlw / 2 - 10;
+        const ly = geo.lowY - 36;
+        drawRoundRect(lx, ly, wlw + 20, 24, 12);
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
+        ctx.fill();
+        ctx.strokeStyle = dir > 0 ? 'rgba(56, 189, 248, 0.65)' : 'rgba(251, 191, 36, 0.65)';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        ctx.fillStyle = dir > 0 ? '#bae6fd' : '#fde68a';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(windLabel, (geo.seaCenterX + geo.landCenterX) / 2, ly + 12.5);
+        ctx.restore();
+
+        // 上昇気流（暖かい側） & 下降気流（冷たい側）
+        const warmX = dir > 0 ? geo.landCenterX : geo.seaCenterX;
+        const coolX = dir > 0 ? geo.seaCenterX : geo.landCenterX;
+        const vCount = strength > 0.45 ? 3 : 2;
+        const vHead = 9 + strength * 5;
+        const vLW = 2.2 + strength * 2.8;
+        const vStartY = geo.lowY - (state.showPressure ? getBadgeBaseRadius(strength) + 8 : 12);
+        const vEndY = geo.highY + 14;
+
+        if (vStartY - vEndY > 24) {
+          drawMovingChevrons(warmX, vStartY, warmX, vEndY, vCount, speed * 0.9, timeSec, '#fda4af', vLW, vHead);
+          drawMovingChevrons(coolX, vEndY, coolX, vStartY, vCount, speed * 0.9, timeSec, '#7dd3fc', vLW, vHead);
+
+          // 上昇・下降ラベル
+          drawVerticalLabel(warmX, (vStartY + vEndY) / 2, '上昇気流', '#fda4af', 'rgba(244, 63, 94, 0.55)', warmX > coastX ? 1 : -1);
+          drawVerticalLabel(coolX, (vStartY + vEndY) / 2, '下降気流', '#7dd3fc', 'rgba(56, 189, 248, 0.55)', coolX < coastX ? -1 : 1);
+        }
+
+        // 上空の風（チェックONのとき表示）
+        if (state.showUpper) {
+          const ux1 = dir > 0 ? geo.landCenterX - 24 : geo.seaCenterX + 24;
+          const ux2 = dir > 0 ? geo.seaCenterX + 24 : geo.landCenterX - 24;
+          drawMovingChevrons(ux1, geo.highY, ux2, geo.highY, countHoriz, speed * 0.9, timeSec, '#fde68a', lw * 0.9, headSize * 0.92);
+
+          const uLabel = '上空の風';
+          ctx.save();
+          ctx.font = `700 ${clamp(W * 0.014, 10, 12)}px "Noto Sans JP", sans-serif`;
+          const ulw = ctx.measureText(uLabel).width;
+          const ux = (geo.seaCenterX + geo.landCenterX) / 2 - ulw / 2 - 9;
+          const uy = geo.highY - 28;
+          drawRoundRect(ux, uy, ulw + 18, 21, 10.5);
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(253, 224, 71, 0.55)';
+          ctx.lineWidth = 1.2;
+          ctx.stroke();
+          ctx.fillStyle = '#fef08a';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(uLabel, (geo.seaCenterX + geo.landCenterX) / 2, uy + 11);
+          ctx.restore();
+        }
+      }
+
+      function drawVerticalLabel(x, y, text, color, borderColor, sideDir) {
+        ctx.save();
+        ctx.font = `700 ${clamp(W * 0.014, 10, 12)}px "Noto Sans JP", sans-serif`;
+        const tw = ctx.measureText(text).width;
+        const offsetX = sideDir * 24;
+        const bx = sideDir > 0 ? x + offsetX : x + offsetX - (tw + 14);
+        const by = y - 11;
+        // 画面からはみ出さないようにクランプ
+        const clampedX = clamp(bx, 8, W - (tw + 14) - 8);
+        drawRoundRect(clampedX, by, tw + 14, 22, 11);
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
+        ctx.fill();
+        ctx.strokeStyle = borderColor;
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+        ctx.fillStyle = color;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(text, clampedX + (tw + 14) / 2, by + 11.5);
+        ctx.restore();
+      }
+
+      // === 高気圧(H)・低気圧(L)マーク（hPaの数値は出さずH/Lのみ） ===
+      function drawPressureBadge(x, y, type, strength, timeSec) {
+        const isHigh = type === 'H';
+        const pulse = 1 + Math.sin(timeSec * 3.0 + (isHigh ? 0 : Math.PI)) * (0.04 * strength);
+        const r = getBadgeBaseRadius(strength) * pulse;
+
+        const mainColor = isHigh ? '#38bdf8' : '#fb7185';
+        const darkBg = isHigh ? 'rgba(12, 74, 110, 0.88)' : 'rgba(136, 19, 55, 0.88)';
+        const label = isHigh ? '高気圧' : '低気圧';
+
+        ctx.save();
+        // 外周の柔らかい光
+        const glow = ctx.createRadialGradient(x, y, r * 0.5, x, y, r * 1.55);
+        glow.addColorStop(0, isHigh ? `rgba(56, 189, 248, ${0.22 + strength * 0.2})` : `rgba(251, 113, 133, ${0.22 + strength * 0.2})`);
+        glow.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(x, y, r * 1.55, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 本体円
+        ctx.fillStyle = darkBg;
+        ctx.strokeStyle = mainColor;
+        ctx.lineWidth = 2.5 + strength * 1.2;
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // 文字
+        ctx.fillStyle = '#ffffff';
+        ctx.font = `900 ${Math.round(r * 0.92)}px "Inter", "Noto Sans JP", sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(type, x, y - r * 0.14);
+
+        ctx.fillStyle = isHigh ? '#bae6fd' : '#fecdd3';
+        ctx.font = `700 ${clamp(r * 0.36, 9, 11)}px "Noto Sans JP", sans-serif`;
+        ctx.fillText(label, x, y + r * 0.46);
+        ctx.restore();
+      }
+
+      function drawPressureMarkers(groundY, coastX, diff, timeSec) {
+        if (!state.showPressure) return;
+        const geo = getLoopGeometry(groundY, coastX);
+        const y = geo.lowY;
+
+        if (diff === 0) {
+          // 温度差0℃のとき
+          [geo.seaCenterX, geo.landCenterX].forEach(cx => {
+            ctx.save();
+            const txt = '気圧差なし';
+            ctx.font = `700 ${clamp(W * 0.015, 11, 13)}px "Noto Sans JP", sans-serif`;
+            const tw = ctx.measureText(txt).width;
+            drawRoundRect(cx - tw / 2 - 12, y - 14, tw + 24, 28, 14);
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(148, 163, 184, 0.5)';
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+            ctx.fillStyle = '#cbd5e1';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(txt, cx, y + 0.5);
+            ctx.restore();
+          });
+          return;
+        }
+
+        const strength = getWindStrength(diff);
+        if (diff > 0) {
+          // 海が冷たい → 高気圧(H), 陸が暖かい → 低気圧(L)
+          drawPressureBadge(geo.seaCenterX, y, 'H', strength, timeSec);
+          drawPressureBadge(geo.landCenterX, y, 'L', strength, timeSec);
+        } else {
+          // 海が暖かい → 低気圧(L), 陸が冷たい → 高気圧(H)
+          drawPressureBadge(geo.seaCenterX, y, 'L', strength, timeSec);
+          drawPressureBadge(geo.landCenterX, y, 'H', strength, timeSec);
+        }
+      }
+
+      // === 海・陸の温度カード（断面内） ===
+      function drawTempCard(centerX, groundY, title, temp, isWarmer, isCooler) {
+        const areaH = H - groundY;
+        const cardW = clamp(W * 0.30, 118, 198);
+        const cardH = clamp(areaH * 0.68, 52, 74);
+        const x = clamp(centerX - cardW / 2, 10, W - cardW - 10);
+        const y = groundY + (areaH - cardH) * 0.52;
+
+        const barColor = tempToCss(temp);
+
+        ctx.save();
+        drawRoundRect(x, y, cardW, cardH, 12);
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.80)';
+        ctx.fill();
+        ctx.strokeStyle = isWarmer ? 'rgba(251, 113, 133, 0.85)' : isCooler ? 'rgba(56, 189, 248, 0.72)' : 'rgba(148, 163, 184, 0.45)';
+        ctx.lineWidth = isWarmer ? 2.2 : 1.5;
+        ctx.stroke();
+
+        // 上段：ラベル（海/陸）＋状態タグ
+        ctx.textBaseline = 'middle';
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#e2e8f0';
+        ctx.font = `800 ${clamp(cardH * 0.23, 12, 15)}px "Noto Sans JP", sans-serif`;
+        ctx.fillText(title, x + 12, y + cardH * 0.30);
+
+        if (isWarmer || isCooler) {
+          const tag = isWarmer ? 'あたたかい' : 'つめたい';
+          ctx.font = `700 ${clamp(cardH * 0.16, 9, 11)}px "Noto Sans JP", sans-serif`;
+          const tw = ctx.measureText(tag).width;
+          const tx = x + cardW - tw - 22;
+          const ty = y + cardH * 0.14;
+          drawRoundRect(tx, ty, tw + 12, cardH * 0.28, 99);
+          ctx.fillStyle = isWarmer ? 'rgba(244, 63, 94, 0.28)' : 'rgba(56, 189, 248, 0.24)';
+          ctx.fill();
+          ctx.fillStyle = isWarmer ? '#fecdd3' : '#bae6fd';
+          ctx.textAlign = 'center';
+          ctx.fillText(tag, tx + (tw + 12) / 2, ty + cardH * 0.145);
+        }
+
+        // 温度値（大きく表示）
+        const tempText = `${temp}℃`;
+        const tempFontSize = clamp(cardH * 0.34, 16, 22);
+        ctx.font = `900 ${tempFontSize}px "Inter", "Noto Sans JP", sans-serif`;
+        const tempReserve = Math.max(ctx.measureText('40℃').width, ctx.measureText(tempText).width);
+        ctx.textAlign = 'right';
+        ctx.fillStyle = barColor;
+        ctx.fillText(tempText, x + cardW - 12, y + cardH * 0.69);
+
+        // 温度計バー（テキスト幅を考慮して重ならないように配置）
+        const barX = x + 12;
+        const barY = y + cardH * 0.62;
+        const barW = Math.max(32, cardW - 12 - 12 - tempReserve - 10);
+        const barH = 10;
+        drawRoundRect(barX, barY, barW, barH, 5);
+        ctx.fillStyle = 'rgba(51, 65, 85, 0.9)';
+        ctx.fill();
+
+        const ratio = clamp(temp / 40, 0.03, 1);
+        drawRoundRect(barX, barY, barW * ratio, barH, 5);
+        ctx.fillStyle = barColor;
+        ctx.fill();
+
+        ctx.restore();
+      }
+
+      // === メインループ ===
+      let lastTime = performance.now();
+      function frame(now) {
+        const dt = Math.min((now - lastTime) / 1000, 0.05);
+        lastTime = now;
+        const timeSec = now / 1000;
+
+        const diff = state.landTemp - state.seaTemp;
+        const targetSky = getTargetSkyMode(diff);
+        state.skyModeCurrent = lerp(state.skyModeCurrent, targetSky, Math.min(dt * 4, 1));
+
+        const groundY = H * 0.74;
+        const coastX = W * 0.48;
+
+        ctx.clearRect(0, 0, W, H);
+
+        // 1. 空・太陽/月
+        drawSky(groundY, state.skyModeCurrent, timeSec);
+        // 2. 地表の暖気・冷気グラデーション
+        drawSurfaceThermalGlow(groundY, coastX, state.seaTemp, state.landTemp);
+        // 3. 空気の粒
+        updateAndDrawParticles(dt, timeSec, groundY, coastX, diff);
+        // 4. 風の矢印（地上・上昇/下降・上空）
+        drawWindArrows(groundY, coastX, diff, timeSec);
+        // 5. 高気圧(H)・低気圧(L)マーク
+        drawPressureMarkers(groundY, coastX, diff, timeSec);
+        // 6. 海と陸の断面
+        drawSeaAndLand(groundY, coastX, timeSec, state.skyModeCurrent);
+        // 7. 海と陸の温度カード
+        drawTempCard(coastX * 0.48, groundY, '海', state.seaTemp, diff < 0, diff > 0);
+        drawTempCard(coastX + (W - coastX) * 0.52, groundY, '陸', state.landTemp, diff > 0, diff < 0);
+
+        requestAnimationFrame(frame);
+      }
+
+      // 初期化・開始
+      resize();
+      updateUI();
+      requestAnimationFrame(frame);
+    })();
+  </script>
+</body>
+</html>
