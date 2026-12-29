@@ -1,614 +1,1091 @@
 <!DOCTYPE html>
 <html lang="ja">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>電気回路の水路モデルシミュレーター</title>
-    <!-- Tailwind CSS (デザイン用ライブラリ) -->
-    <script src="https://cdn.tailwindcss.com"></script>
-    <!-- Three.js (3Dグラフィックス用ライブラリ) -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-    <!-- OrbitControls (カメラ操作用ライブラリ) -->
-    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
-    <style>
-        body { margin: 0; overflow: hidden; background-color: #1a202c; font-family: 'Helvetica Neue', Arial, sans-serif; }
-        #canvas-container { width: 100vw; height: 100vh; }
-        
-        /* 操作パネルのスタイル */
-        .control-panel {
-            position: absolute;
-            top: 10px;
-            right: 10px;
-            width: 320px;
-            background: rgba(255, 255, 255, 0.95);
-            padding: 20px;
-            border-radius: 12px;
-            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
-            font-size: 14px;
-            max-height: 90vh;
-            overflow-y: auto;
-        }
-        
-        /* データモニターのスタイル */
-        .monitor-panel {
-            position: absolute;
-            top: 10px;
-            left: 10px;
-            background: rgba(0, 0, 0, 0.8);
-            color: #00ff00;
-            padding: 15px;
-            border-radius: 8px;
-            font-family: 'Courier New', Courier, monospace;
-            border: 1px solid #00ff00;
-            pointer-events: none;
-        }
-        
-        .slider-group { margin-bottom: 15px; }
-        .slider-label { display: flex; justify-content: space-between; font-weight: bold; color: #333; }
-        input[type=range] { width: 100%; cursor: pointer; }
-        
-        .mode-btn {
-            width: 48%;
-            padding: 8px;
-            margin-bottom: 10px;
-            border: none;
-            border-radius: 6px;
-            cursor: pointer;
-            font-weight: bold;
-            transition: all 0.2s;
-        }
-        .mode-btn.active { background-color: #3b82f6; color: white; box-shadow: 0 0 8px #3b82f6; }
-        .mode-btn.inactive { background-color: #e2e8f0; color: #64748b; }
-    </style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>直列回路と並列回路の水路モデルシミュレータ | 中学2年理科</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & Noto Sans JP -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;700;800&family=Noto+Sans+JP:wght@400;500;700;900&display=swap" rel="stylesheet">
+  <!-- Three.js (r128) & OrbitControls -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0; height: 100%;
+      font-family: 'Inter', 'Noto Sans JP', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #0f172a; color: #f1f5f9;
+      overflow: hidden; user-select: none; -webkit-user-select: none;
+    }
+    input[type="range"].sci-slider {
+      -webkit-appearance: none; appearance: none;
+      width: 100%; height: 10px; border-radius: 9999px;
+      background: #334155; outline: none; cursor: pointer;
+    }
+    input[type="range"].sci-slider::-webkit-slider-thumb {
+      -webkit-appearance: none; appearance: none;
+      width: 24px; height: 24px; border-radius: 50%;
+      background: #38bdf8; border: 3px solid #0f172a;
+      box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.45), 0 2px 6px rgba(0,0,0,0.45);
+      cursor: pointer;
+    }
+    input[type="range"].sci-slider::-moz-range-thumb {
+      width: 24px; height: 24px; border-radius: 50%;
+      background: #38bdf8; border: 3px solid #0f172a; cursor: pointer;
+    }
+    .seg-btn.active, .toggle-btn.active {
+      background: rgba(56, 189, 248, 0.22);
+      border-color: #38bdf8; color: #e0f2fe;
+      box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.35);
+    }
+    canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+    .panel-scroll::-webkit-scrollbar { width: 6px; }
+    .panel-scroll::-webkit-scrollbar-thumb { background: #475569; border-radius: 999px; }
+  </style>
 </head>
-<body>
+<body class="h-[100dvh] w-screen flex flex-col bg-[#0f172a] text-slate-100">
 
-<!-- 3D描画領域 -->
-<div id="canvas-container"></div>
-
-<!-- 左上のデータ表示パネル -->
-<div class="monitor-panel">
-    <h3 class="text-lg font-bold mb-2 border-b border-green-500 pb-1">回路データ</h3>
-    <div id="monitor-content">
-        <!-- JSでここに数値を表示 -->
-    </div>
-</div>
-
-<!-- 右上の操作パネル -->
-<div class="control-panel">
-    <h2 class="text-xl font-bold mb-4 text-center text-gray-800">回路操作パネル</h2>
-
-    <div class="flex justify-between mb-4">
-        <button id="btn-series" class="mode-btn active" onclick="setMode('series')">直列回路 (Series)</button>
-        <button id="btn-parallel" class="mode-btn inactive" onclick="setMode('parallel')">並列回路 (Parallel)</button>
-    </div>
-
-    <div class="slider-group">
-        <div class="slider-label">
-            <span>電源電圧 (V) [高さ]</span>
-            <span id="val-voltage">5.0 V</span>
+  <!-- コンパクトヘッダー -->
+  <header class="shrink-0 bg-[#1e293b]/95 border-b border-slate-700 px-3 sm:px-4 py-2">
+    <div class="max-w-7xl mx-auto flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-sky-400 via-cyan-400 to-amber-400 flex items-center justify-center shadow shrink-0">
+          <svg class="w-5 h-5 text-slate-950" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"></path>
+          </svg>
         </div>
-        <input type="range" id="input-voltage" min="1" max="10" step="0.1" value="5">
-        <p class="text-xs text-gray-500 mt-1">ポンプが水を汲み上げる高さが変わります。</p>
-    </div>
-
-    <div class="slider-group">
-        <div class="slider-label">
-            <span>抵抗1 (R1) [水車の重さ]</span>
-            <span id="val-r1">5.0 Ω</span>
+        <div class="min-w-0">
+          <h1 class="text-sm sm:text-base font-bold text-slate-100 leading-tight truncate">直列回路と並列回路の水路モデルシミュレータ</h1>
+          <p class="text-[11px] text-slate-400 leading-tight truncate">高さ＝電圧(V)、水車の重さ＝抵抗(Ω)、水の粒の量＝電流(A)として立体で理解しよう</p>
         </div>
-        <input type="range" id="input-r1" min="1" max="20" step="1" value="5">
+      </div>
+      <div class="hidden md:flex items-center gap-1.5 text-[11px] shrink-0">
+        <span class="px-2 py-0.5 rounded bg-amber-500/20 border border-amber-500/40 text-amber-200 font-bold">ポンプの高さ＝電圧 V</span>
+        <span class="px-2 py-0.5 rounded bg-rose-500/20 border border-rose-500/40 text-rose-200 font-bold">水車の重さ＝抵抗 Ω</span>
+        <span class="px-2 py-0.5 rounded bg-sky-500/20 border border-sky-500/40 text-sky-200 font-bold">水の粒の量＝電流 A</span>
+      </div>
     </div>
+  </header>
 
-    <div class="slider-group">
-        <div class="slider-label">
-            <span>抵抗2 (R2) [水車の重さ]</span>
-            <span id="val-r2">5.0 Ω</span>
+  <!-- メイン -->
+  <main class="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden">
+    <!-- 観察エリア（3D水路モデル ＋ 2D回路図の並列配置） -->
+    <div class="flex-1 min-h-0 flex flex-col md:flex-row overflow-hidden">
+      <!-- 3D領域 -->
+      <section id="canvas-wrap" class="relative flex-[1.35] min-h-[220px] bg-[#0b1222] overflow-hidden">
+        <!-- 視点ボタン -->
+        <div class="absolute top-2.5 left-2.5 z-10 flex flex-wrap gap-1.5">
+          <button data-view="iso" class="view-btn px-2.5 py-1.5 rounded-lg bg-[#1e293b]/85 border border-slate-600 hover:border-sky-400 text-[11px] sm:text-xs font-bold text-slate-100 backdrop-blur">斜め立体</button>
+          <button data-view="front" class="view-btn px-2.5 py-1.5 rounded-lg bg-[#1e293b]/85 border border-slate-600 hover:border-sky-400 text-[11px] sm:text-xs font-bold text-slate-100 backdrop-blur">正面から</button>
+          <button data-view="top" class="view-btn px-2.5 py-1.5 rounded-lg bg-[#1e293b]/85 border border-slate-600 hover:border-sky-400 text-[11px] sm:text-xs font-bold text-slate-100 backdrop-blur">上から</button>
+          <button data-view="side" class="view-btn px-2.5 py-1.5 rounded-lg bg-[#1e293b]/85 border border-slate-600 hover:border-sky-400 text-[11px] sm:text-xs font-bold text-slate-100 backdrop-blur">横から</button>
         </div>
-        <input type="range" id="input-r2" min="1" max="20" step="1" value="5">
+
+        <!-- 数値モニター -->
+        <div id="live-monitor" class="absolute top-12 left-2.5 z-10 pointer-events-none px-3 py-2 rounded-xl bg-[#0f172a]/88 border border-slate-700/90 text-[11px] sm:text-xs backdrop-blur space-y-1 min-w-[195px]">
+          <div class="font-bold text-sky-300 border-b border-slate-700/80 pb-0.5 mb-1 flex items-center justify-between gap-3">
+            <span>回路の数値</span>
+            <span id="mon-mode" class="text-[10px] px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-200">1本回路</span>
+          </div>
+          <div class="flex justify-between gap-3"><span class="text-slate-300">電源電圧 V</span><span id="mon-v" class="font-mono font-bold text-amber-300">6.0 V</span></div>
+          <div class="flex justify-between gap-3"><span class="text-slate-300">全体の抵抗 R</span><span id="mon-rt" class="font-mono font-bold text-rose-300">10.0 Ω</span></div>
+          <div class="flex justify-between gap-3"><span class="text-slate-300">全体の電流 I</span><span id="mon-it" class="font-mono font-bold text-sky-300">0.60 A</span></div>
+          <div id="mon-detail" class="pt-1 mt-1 border-t border-slate-700/80 space-y-0.5 text-[11px]"></div>
+        </div>
+
+        <!-- 注釈 -->
+        <div class="absolute bottom-2 left-2.5 z-10 pointer-events-none text-[10px] sm:text-[11px] text-slate-400 bg-[#0f172a]/70 px-2 py-0.5 rounded">
+          ※見やすくするため高さ・水車の大きさ・水の粒の大きさや数はデフォルメされています。ドラッグで回転できます。
+        </div>
+      </section>
+
+      <!-- 2D回路図パネル（3Dと完全連動） -->
+      <section class="relative shrink-0 h-[195px] md:h-auto md:w-[270px] xl:w-[320px] bg-[#0d1629] border-t md:border-t-0 md:border-l border-slate-700 flex flex-col overflow-hidden">
+        <div class="shrink-0 px-3 py-1.5 bg-[#1e293b]/80 border-b border-slate-700 flex items-center justify-between gap-2">
+          <span class="text-xs font-bold text-slate-100">2D回路図（連動表示）</span>
+          <span class="text-[10px] font-bold text-sky-300 bg-sky-500/15 border border-sky-500/40 px-1.5 py-0.5 rounded">＋ → －</span>
+        </div>
+        <div class="relative flex-1 min-h-0">
+          <canvas id="diagram-canvas"></canvas>
+        </div>
+        <div class="shrink-0 px-2.5 py-1.5 bg-[#0f172a]/90 border-t border-slate-800 flex flex-wrap items-center justify-center gap-x-3 gap-y-0.5 text-[10px] text-slate-300">
+          <span><span class="inline-block w-2 h-2 rounded-full bg-amber-400 mr-1"></span>電源</span>
+          <span><span class="inline-block w-2 h-2 rounded-full bg-rose-400 mr-1"></span>R1</span>
+          <span><span class="inline-block w-2 h-2 rounded-full bg-fuchsia-400 mr-1"></span>R2</span>
+          <span><span class="inline-block w-2 h-2 rounded-full bg-sky-400 mr-1"></span>電流の粒</span>
+        </div>
+      </section>
     </div>
 
-    <div class="bg-blue-50 p-3 rounded text-sm text-blue-800">
-        <strong>解説:</strong><br>
-        電流（水の量）は、電圧（高さ）が大きいほど強く、抵抗（通りにくさ）が大きいほど弱くなります。<br>
-        <span id="hint-text" class="block mt-2 font-bold"></span>
-    </div>
-</div>
+    <!-- 操作パネル -->
+    <aside class="panel-scroll shrink-0 lg:w-72 xl:w-80 bg-[#1e293b] border-t lg:border-t-0 lg:border-l border-slate-700 p-3 overflow-y-auto flex flex-col gap-3 max-h-[38dvh] lg:max-h-none">
 
-<script>
-    // --- 設定と状態変数 ---
-    const config = {
-        voltage: 5.0,
-        r1: 5.0,
-        r2: 5.0,
-        mode: 'series', // 'series' (直列) または 'parallel' (並列)
-        baseHeight: 0, 
-        tankWidth: 4,
-        tankDepth: 4,
-        pipeRadius: 0.3,
-        particleCount: 400,
-        colors: {
-            water: 0x00BFFF,
-            // パイプの色設定はマテリアルで上書きされますが、参照用に残します
-            pipe: 0xAAAAAA,
-            tank: 0x88CCFF, 
-            wheel: 0xFF6B6B,
-            ground: 0x222222,
-            pump: 0xFFA500 // ポンプの色（オレンジ）
-        }
+      <!-- 回路モード切替 -->
+      <div>
+        <div class="text-xs font-bold text-slate-300 mb-1.5">回路のつなぎ方</div>
+        <div class="grid grid-cols-3 gap-1.5">
+          <button id="mode-single" class="seg-btn active px-2 py-2 rounded-lg border border-slate-600 bg-slate-800/70 text-xs font-bold text-slate-100 transition">1本回路</button>
+          <button id="mode-series" class="seg-btn px-2 py-2 rounded-lg border border-slate-600 bg-slate-800/70 text-xs font-bold text-slate-100 transition">直列回路</button>
+          <button id="mode-parallel" class="seg-btn px-2 py-2 rounded-lg border border-slate-600 bg-slate-800/70 text-xs font-bold text-slate-100 transition">並列回路</button>
+        </div>
+      </div>
+
+      <!-- スライダー操作 -->
+      <div class="rounded-lg bg-slate-900/50 border border-slate-700/80 p-2.5 flex flex-col gap-3">
+        <div>
+          <div class="flex items-center justify-between text-xs mb-1">
+            <span class="font-bold text-amber-200">電源電圧 V（汲み上げる高さ）</span>
+            <span id="val-v" class="font-mono text-amber-300 font-bold">6.0 V</span>
+          </div>
+          <input id="slider-v" type="range" min="1" max="12" step="0.5" value="6" class="sci-slider">
+        </div>
+
+        <div>
+          <div class="flex items-center justify-between text-xs mb-1">
+            <span class="font-bold text-rose-200">抵抗 R1（水車1の重さ）</span>
+            <span id="val-r1" class="font-mono text-rose-300 font-bold">10 Ω</span>
+          </div>
+          <input id="slider-r1" type="range" min="1" max="50" step="1" value="10" class="sci-slider">
+        </div>
+
+        <div id="r2-wrap" class="hidden">
+          <div class="flex items-center justify-between text-xs mb-1">
+            <span class="font-bold text-fuchsia-200">抵抗 R2（水車2の重さ）</span>
+            <span id="val-r2" class="font-mono text-fuchsia-300 font-bold">10 Ω</span>
+          </div>
+          <input id="slider-r2" type="range" min="1" max="50" step="1" value="10" class="sci-slider">
+        </div>
+      </div>
+
+      <!-- 折りたたみ式オプション（直列・並列のみ／初期設定は非表示） -->
+      <div id="opt-container" class="hidden shrink-0 rounded-lg bg-slate-900/40 border border-slate-700/80 overflow-hidden">
+        <button id="btn-toggle-opt" type="button" class="w-full px-3 py-2 flex items-center justify-between text-xs font-bold text-slate-300 hover:text-white hover:bg-slate-800/60 transition">
+          <span>オプション：全体の電流を調整</span>
+          <span id="opt-arrow" class="text-sky-300 text-[11px]">＋ 開く</span>
+        </button>
+        <div id="opt-panel" class="hidden px-2.5 pb-2.5 pt-2 border-t border-slate-700/80 flex flex-col gap-2">
+          <div>
+            <div class="flex items-center justify-between text-xs mb-1">
+              <span class="font-bold text-sky-200">全体の電流 I</span>
+              <span id="val-opt-it" class="font-mono text-sky-300 font-bold">0.60 A</span>
+            </div>
+            <input id="slider-opt-it" type="range" min="0.05" max="3.0" step="0.05" value="0.6" class="sci-slider">
+          </div>
+
+          <p class="text-[10px] text-slate-400 leading-snug">※電流 I と上の電源電圧 V は双方向に連動します。</p>
+        </div>
+      </div>
+
+      <!-- 表示切替 -->
+      <div>
+        <div class="text-xs font-bold text-slate-300 mb-1.5">補助表示</div>
+        <div class="grid grid-cols-2 gap-1.5">
+          <button id="tog-labels" class="toggle-btn active px-2 py-2 rounded-lg border border-slate-600 bg-slate-800/70 text-xs font-bold text-slate-200 transition">ラベル表示</button>
+          <button id="tog-play" class="toggle-btn active px-2 py-2 rounded-lg border border-slate-600 bg-slate-800/70 text-xs font-bold text-slate-200 transition">再生中</button>
+        </div>
+      </div>
+
+      <!-- 式の確認カード -->
+      <div id="formula-box" class="rounded-lg bg-slate-900/60 border border-slate-700 p-2.5 text-[11px] sm:text-xs leading-relaxed text-slate-200"></div>
+
+      <!-- 観察のポイント -->
+      <div id="hint-box" class="rounded-lg bg-sky-950/40 border border-sky-700/50 p-2.5 text-[11px] sm:text-xs leading-relaxed text-slate-200"></div>
+    </aside>
+  </main>
+
+  <script>
+    // ===== Three.js 初期化 =====
+    const wrap = document.getElementById('canvas-wrap');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color('#0b1222');
+
+    const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 120);
+    camera.position.set(1.8, 12.2, 16.5);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    wrap.appendChild(renderer.domElement);
+
+    const controls = new THREE.OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.08;
+    controls.minDistance = 7;
+    controls.maxDistance = 36;
+    controls.target.set(0, 2.3, 0);
+
+    // ライティング
+    scene.add(new THREE.AmbientLight(0xffffff, 0.68));
+    const dl1 = new THREE.DirectionalLight(0xffffff, 0.85);
+    dl1.position.set(10, 18, 12);
+    scene.add(dl1);
+    const dl2 = new THREE.DirectionalLight(0x7dd3fc, 0.35);
+    dl2.position.set(-10, 5, -8);
+    scene.add(dl2);
+
+    // 床面グリッド
+    const floor = new THREE.Mesh(
+      new THREE.PlaneGeometry(34, 22),
+      new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.9 })
+    );
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.y = -0.35;
+    scene.add(floor);
+    const grid = new THREE.GridHelper(32, 16, 0x334155, 0x1e293b);
+    grid.position.y = -0.34;
+    scene.add(grid);
+
+    // グループ分け
+    const circuitGroup = new THREE.Group();
+    const labelGroup = new THREE.Group();
+    const particleGroup = new THREE.Group();
+    scene.add(circuitGroup, labelGroup, particleGroup);
+
+    // ===== 状態 =====
+    const state = {
+      mode: 'single',   // 'single' | 'series' | 'parallel'
+      voltage: 6.0,     // 1〜12 V
+      r1: 10,           // 2〜20 Ω
+      r2: 10,           // 2〜20 Ω
+      showLabels: true,
+      playing: true,
+      // 計算結果
+      rTotal: 10,
+      iTotal: 0.6,
+      i1: 0.6,
+      i2: 0,
+      v1: 6.0,
+      v2: 0
     };
 
-    // 物理計算の結果を保持するオブジェクト
-    let circuitState = {
-        totalCurrent: 0,
-        i1: 0, // R1を流れる電流
-        i2: 0, // R2を流れる電流
-        v1: 0, // R1での電圧降下
-        v2: 0  // R2での電圧降下
-    };
-
-    // --- Three.js グローバル変数 ---
-    let scene, camera, renderer, controls;
-    let particles = [];
-    let sceneObjects = []; // モード切り替え時に削除するためのリスト
-    let wheels = []; // 回転アニメーションさせる水車リスト
-
-    // DOM要素の取得
-    const elVoltage = document.getElementById('input-voltage');
-    const elR1 = document.getElementById('input-r1');
-    const elR2 = document.getElementById('input-r2');
-    const valVoltage = document.getElementById('val-voltage');
-    const valR1 = document.getElementById('val-r1');
-    const valR2 = document.getElementById('val-r2');
-    const monitorContent = document.getElementById('monitor-content');
-    const hintText = document.getElementById('hint-text');
-
-    // --- 初期化処理 ---
-    function init() {
-        const container = document.getElementById('canvas-container');
-
-        // シーン
-        scene = new THREE.Scene();
-        scene.background = new THREE.Color(0x1a202c);
-        scene.fog = new THREE.Fog(0x1a202c, 20, 100);
-
-        // カメラ
-        camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 1000);
-        camera.position.set(0, 15, 35);
-
-        // レンダラー
-        renderer = new THREE.WebGLRenderer({ antialias: true });
-        renderer.setSize(window.innerWidth, window.innerHeight);
-        renderer.shadowMap.enabled = true;
-        container.appendChild(renderer.domElement);
-
-        // カメラ操作 (OrbitControls)
-        controls = new THREE.OrbitControls(camera, renderer.domElement);
-        controls.enableDamping = true;
-        controls.dampingFactor = 0.05;
-
-        // ライティング
-        const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
-        scene.add(ambientLight);
-
-        const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
-        dirLight.position.set(10, 20, 10);
-        dirLight.castShadow = true;
-        scene.add(dirLight);
-
-        // 地面のグリッド
-        const gridHelper = new THREE.GridHelper(50, 50, 0x444444, 0x222222);
-        scene.add(gridHelper);
-
-        // イベントリスナー
-        window.addEventListener('resize', onWindowResize);
-        elVoltage.addEventListener('input', updateParams);
-        elR1.addEventListener('input', updateParams);
-        elR2.addEventListener('input', updateParams);
-
-        // 回路の構築とアニメーション開始
-        buildCircuit();
-        animate();
-    }
-
-    function onWindowResize() {
-        camera.aspect = window.innerWidth / window.innerHeight;
-        camera.updateProjectionMatrix();
-        renderer.setSize(window.innerWidth, window.innerHeight);
-    }
-
-    // --- 物理計算 ---
-    function calculatePhysics() {
-        config.voltage = parseFloat(elVoltage.value);
-        config.r1 = parseFloat(elR1.value);
-        config.r2 = parseFloat(elR2.value);
-
-        if (config.mode === 'series') {
-            // 直列回路: R = R1 + R2, I = V / R
-            const rTotal = config.r1 + config.r2;
-            circuitState.totalCurrent = config.voltage / rTotal;
-            circuitState.i1 = circuitState.totalCurrent;
-            circuitState.i2 = circuitState.totalCurrent;
-            circuitState.v1 = circuitState.i1 * config.r1;
-            circuitState.v2 = circuitState.i2 * config.r2;
-        } else {
-            // 並列回路: I1 = V / R1, I2 = V / R2
-            circuitState.i1 = config.voltage / config.r1;
-            circuitState.i2 = config.voltage / config.r2;
-            circuitState.totalCurrent = circuitState.i1 + circuitState.i2;
-            circuitState.v1 = config.voltage;
-            circuitState.v2 = config.voltage;
-        }
-
-        // UIの更新
-        valVoltage.innerText = config.voltage.toFixed(1) + " V";
-        valR1.innerText = config.r1.toFixed(1) + " Ω";
-        valR2.innerText = config.r2.toFixed(1) + " Ω";
-        updateMonitor();
-    }
-
-    function updateMonitor() {
-        let html = `
-            <div class="mb-2">総電流 (I): ${(circuitState.totalCurrent).toFixed(2)} A</div>
-        `;
-        if (config.mode === 'series') {
-            html += `
-                <div class="text-sm text-gray-300">R1電圧降下: ${circuitState.v1.toFixed(2)} V</div>
-                <div class="text-sm text-gray-300">R2電圧降下: ${circuitState.v2.toFixed(2)} V</div>
-                <div class="text-xs text-green-400 mt-1">直列: 電流は一定、電圧は抵抗に応じて分配されます。</div>
-            `;
-            hintText.innerText = "直列回路では道が一本なので、どこでも水流（電流）は同じです。全体の抵抗は足し算になります。";
-        } else {
-            html += `
-                <div class="text-sm text-gray-300">R1電流: ${circuitState.i1.toFixed(2)} A</div>
-                <div class="text-sm text-gray-300">R2電流: ${circuitState.i2.toFixed(2)} A</div>
-                <div class="text-xs text-green-400 mt-1">並列: 電圧は一定、電流は抵抗に応じて分配されます。</div>
-            `;
-            hintText.innerText = "並列回路では道が分かれるため、抵抗が小さい方へ多くの水（電流）が流れます。";
-        }
-        monitorContent.innerHTML = html;
-    }
-
-    function updateParams() {
-        calculatePhysics();
-        // 形状が変わる可能性があるため再構築
-        if(sceneObjects.length > 0) rebuildGeometryHeight();
-    }
-
-    // --- 3Dオブジェクト構築 ---
-
-    // シーンのクリア
-    function clearScene() {
-        sceneObjects.forEach(obj => scene.remove(obj));
-        particles.forEach(p => scene.remove(p.mesh));
-        sceneObjects = [];
-        particles = [];
-        wheels = [];
-    }
-
-    // 共通マテリアル
-    // 透明なパイプ（ガラス管風）
-    const matPipe = new THREE.MeshPhongMaterial({ 
-        color: 0xffffff, 
-        transparent: true, 
-        opacity: 0.15, 
-        side: THREE.FrontSide, // 外側だけ描画して内部を見やすくする
-        specular: 0xffffff,
-        shininess: 90
+    // 動的アニメ用リスト
+    let wheels = [];      // { mesh, speed }
+    let flows = [];       // { sampler, count, particles[], speed, phase }
+    const particleGeo = new THREE.SphereGeometry(0.16, 12, 12);
+    const particleMat = new THREE.MeshStandardMaterial({
+      color: 0x38bdf8,
+      emissive: 0x0284c7,
+      emissiveIntensity: 0.65,
+      roughness: 0.2
     });
-    const matWater = new THREE.MeshPhongMaterial({ color: config.colors.water, transparent: true, opacity: 0.8 });
-    const matTank = new THREE.MeshPhongMaterial({ color: config.colors.tank, transparent: true, opacity: 0.4, side: THREE.DoubleSide });
-    const matPump = new THREE.MeshStandardMaterial({ color: config.colors.pump, roughness: 0.4, metalness: 0.6 });
+    const particleHaloGeo = new THREE.SphereGeometry(0.24, 10, 10);
+    const particleHaloMat = new THREE.MeshBasicMaterial({
+      color: 0x7dd3fc,
+      transparent: true,
+      opacity: 0.28
+    });
 
-    function createPipe(start, end, radius = config.pipeRadius) {
-        const path = new THREE.LineCurve3(start, end);
-        const geometry = new THREE.TubeGeometry(path, 1, radius, 8, false);
-        const mesh = new THREE.Mesh(geometry, matPipe);
-        scene.add(mesh);
-        sceneObjects.push(mesh);
-        return mesh;
+    function clearGroup(g) {
+      while (g.children.length > 0) g.remove(g.children[0]);
     }
 
-    function createTank(x, y, z, w, h, d, name) {
-        const geometry = new THREE.BoxGeometry(w, h, d);
-        const mesh = new THREE.Mesh(geometry, matTank);
-        mesh.position.set(x, y + h/2, z);
-        scene.add(mesh);
-        sceneObjects.push(mesh);
-        return mesh;
+    // 高解像度・自動幅ラベルスプライト
+    function makeLabelSprite(text, bgColor, heightWorld = 0.72) {
+      const fontSize = 52;
+      const font = `700 ${fontSize}px Inter, "Noto Sans JP", sans-serif`;
+      const padX = 34;
+      const padY = 20;
+      const c = document.createElement('canvas');
+      const mCtx = c.getContext('2d');
+      mCtx.font = font;
+      const tw = Math.ceil(mCtx.measureText(text).width);
+      const cw = Math.max(120, tw + padX * 2);
+      const ch = fontSize + padY * 2;
+      c.width = cw; c.height = ch;
+
+      const g = c.getContext('2d');
+      g.fillStyle = bgColor;
+      g.beginPath(); g.roundRect(6, 6, cw - 12, ch - 12, 22); g.fill();
+      g.strokeStyle = 'rgba(255,255,255,0.75)'; g.lineWidth = 5; g.stroke();
+      g.fillStyle = '#ffffff';
+      g.font = font;
+      g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText(text, cw / 2, ch / 2 + 2);
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.minFilter = THREE.LinearFilter;
+      tex.magFilter = THREE.LinearFilter;
+      tex.generateMipmaps = false;
+
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }));
+      sp.scale.set(heightWorld * (cw / ch), heightWorld, 1);
+      return sp;
     }
 
-    // ポンプの作成
-    function createPump(x, y, z) {
-        const group = new THREE.Group();
-        group.position.set(x, y, z);
+    // 水路パイプ（折れ線に沿った半透明チャンネル）
+    const pipeMat = new THREE.MeshStandardMaterial({
+      color: 0x94a3b8,
+      transparent: true,
+      opacity: 0.34,
+      roughness: 0.3,
+      metalness: 0.2
+    });
+    const edgeMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.6 });
 
-        // 本体（ベース）
-        const bodyGeo = new THREE.BoxGeometry(2.5, 1.5, 2.5);
-        const body = new THREE.Mesh(bodyGeo, matPump);
-        body.position.y = 0.75;
-        group.add(body);
-
-        // タービンハウジング（円筒）
-        const housingGeo = new THREE.CylinderGeometry(1.2, 1.2, 1.0, 16);
-        const housing = new THREE.Mesh(housingGeo, matPump);
-        housing.rotation.x = Math.PI / 2;
-        housing.position.y = 1.5;
-        group.add(housing);
-
-        scene.add(group);
-        sceneObjects.push(group);
-        return group;
+    function addPipeSegment(p1, p2, radius = 0.34) {
+      const dir = new THREE.Vector3().subVectors(p2, p1);
+      const len = dir.length();
+      if (len < 0.01) return;
+      const mid = new THREE.Vector3().addVectors(p1, p2).multiplyScalar(0.5);
+      const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, len, 14), pipeMat);
+      mesh.position.copy(mid);
+      mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+      circuitGroup.add(mesh);
     }
 
-    function createWaterWheel(x, y, z, label) {
-        const group = new THREE.Group();
-        group.position.set(x, y, z);
-
-        // 車軸
-        const axleGeo = new THREE.CylinderGeometry(0.2, 0.2, 2, 8);
-        const axle = new THREE.Mesh(axleGeo, new THREE.MeshStandardMaterial({color: 0x666666}));
-        axle.rotation.x = Math.PI / 2;
-        group.add(axle);
-
-        // 羽根
-        const paddleGeo = new THREE.BoxGeometry(0.2, 1.5, 0.8);
-        const matWheel = new THREE.MeshStandardMaterial({ color: config.colors.wheel });
-        
-        for(let i=0; i<4; i++) {
-            const paddle = new THREE.Mesh(paddleGeo, matWheel);
-            paddle.rotation.z = (i * Math.PI) / 2;
-            group.add(paddle);
-        }
-
-        scene.add(group);
-        sceneObjects.push(group);
-        wheels.push({ mesh: group, label: label });
-        return group;
+    function addPolylinePipe(points, radius = 0.34) {
+      for (let i = 0; i < points.length - 1; i++) {
+        addPipeSegment(points[i], points[i + 1], radius);
+        // 継ぎ手の球
+        const joint = new THREE.Mesh(new THREE.SphereGeometry(radius * 1.02, 12, 12), pipeMat);
+        joint.position.copy(points[i]);
+        circuitGroup.add(joint);
+      }
     }
 
-    function rebuildGeometryHeight() {
-        clearScene();
-        if(config.mode === 'series') buildSeriesCircuit();
-        else buildParallelCircuit();
+    // 支柱（水路の高さを支える柱）
+    function addSupport(x, yTop, z) {
+      if (yTop < 0.1) return;
+      const pillar = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.11, 0.13, yTop + 0.34, 10),
+        edgeMat
+      );
+      pillar.position.set(x, (yTop - 0.34) / 2, z);
+      circuitGroup.add(pillar);
     }
 
-    function buildCircuit() {
-        clearScene();
-        calculatePhysics();
-        if (config.mode === 'series') {
-            buildSeriesCircuit();
-        } else {
-            buildParallelCircuit();
-        }
+    // ポンプ（電池・電源）
+    function addPump(x, hTop, z = 0) {
+      const pumpMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.35, metalness: 0.35 });
+      const base = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.75, 1.5), pumpMat);
+      base.position.set(x, 0.05, z);
+      circuitGroup.add(base);
+
+      // 揚水シリンダー
+      const cyl = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.5, 0.5, hTop + 0.3, 18),
+        new THREE.MeshStandardMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.48, roughness: 0.25 })
+      );
+      cyl.position.set(x, hTop / 2, z);
+      circuitGroup.add(cyl);
+
+      // 高さの目安リング（水位線）
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(0.54, 0.06, 10, 24),
+        new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xf59e0b, emissiveIntensity: 0.5 })
+      );
+      ring.rotation.x = Math.PI / 2;
+      ring.position.set(x, hTop, z);
+      circuitGroup.add(ring);
+
+      const lbl = makeLabelSprite(`電源 ${state.voltage.toFixed(1)}V`, 'rgba(217, 119, 6, 0.94)', 0.68);
+      lbl.position.set(x - 0.1, hTop + 1.15, z);
+      labelGroup.add(lbl);
     }
 
-    // --- 直列回路の構築 ---
-    function buildSeriesCircuit() {
-        const vHeight = config.voltage; // 電圧を高さに対応
-        const startX = -6;
-        
-        // 0. ポンプ設置
-        createPump(startX, 0, 0);
+    // 水車（抵抗 R：重いほど大きく・厚く・濃い色になる）
+    function addWaterwheel(x, yCenter, z, resistance, current, name, colorHex, dropV) {
+      const wheelGroup = new THREE.Group();
+      wheelGroup.position.set(x, yCenter, z);
 
-        // 1. ポンプ / リフトアップ（左側）
-        // ポンプの上から水が出るように配置
-        const pumpTop = 2.0; // ポンプの見た目上の高さ
-        // ポンプ内部から少し見えるように
-        createPipe(new THREE.Vector3(startX, 0.5, 0), new THREE.Vector3(startX, vHeight, 0));
-        
-        // 2. 上段タンク
-        createTank(startX, vHeight, 0, 3, 1, 3);
+      // 抵抗値（1〜50Ω）から重さ表現（半径・厚み・羽根の数）を決める
+      const weightRatio = Math.max(0, Math.min(1, (resistance - 1) / 49)); // 0(軽)〜1(重)
+      const rad = 0.56 + weightRatio * 0.72;
+      const thick = 0.34 + weightRatio * 0.68;
 
-        // 3. R1への経路
-        const midHeight = vHeight - circuitState.v1; 
-        
-        createPipe(new THREE.Vector3(startX, vHeight, 0), new THREE.Vector3(0, vHeight, 0));
-        
-        // R1の設置
-        const r1Y = (vHeight + midHeight) / 2;
-        createWaterWheel(0, r1Y, 0, 'R1');
-        createPipe(new THREE.Vector3(0, vHeight, 0), new THREE.Vector3(0, midHeight, 0));
+      const mat = new THREE.MeshStandardMaterial({
+        color: colorHex,
+        roughness: 0.3 + weightRatio * 0.42,
+        metalness: 0.2 + weightRatio * 0.55
+      });
 
-        // 4. 中段タンク
-        createTank(0, midHeight, 0, 3, 1, 3);
+      // 中央ハブ
+      const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.16 + weightRatio * 0.16, 0.16 + weightRatio * 0.16, thick + 0.22, 16), mat);
+      hub.rotation.x = Math.PI / 2;
+      wheelGroup.add(hub);
 
-        // 5. R2への経路
-        createPipe(new THREE.Vector3(0, midHeight, 0), new THREE.Vector3(6, midHeight, 0));
-        
-        // R2の設置
-        const r2Y = midHeight / 2;
-        createWaterWheel(6, r2Y, 0, 'R2');
-        createPipe(new THREE.Vector3(6, midHeight, 0), new THREE.Vector3(6, 0, 0));
+      // 外輪
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(rad, 0.065 + weightRatio * 0.085, 10, 24), mat);
+      wheelGroup.add(rim);
 
-        // 6. 下段タンク
-        createTank(6, 0, 0, 3, 1, 3);
+      // 羽根（重いほど数も多くがっしり）
+      const blades = resistance >= 30 ? 10 : resistance >= 15 ? 7 : 5;
+      for (let i = 0; i < blades; i++) {
+        const ang = (i / blades) * Math.PI * 2;
+        const b = new THREE.Mesh(new THREE.BoxGeometry(0.065 + weightRatio * 0.085, rad * 1.95, thick), mat);
+        b.rotation.z = ang;
+        wheelGroup.add(b);
+      }
 
-        // 7. 戻り経路 (ポンプへ戻る)
-        createPipe(new THREE.Vector3(6, 0, 0), new THREE.Vector3(startX + 1.25, 0, 0)); // ポンプの横へ
+      circuitGroup.add(wheelGroup);
+      // 回転速度：抵抗が大きい（重い水車）ほど遅く回り、軽い水車ほど速く回る
+      const resistanceSlowFactor = 1.0 / (0.45 + weightRatio * 4.5);
+      const wheelSpeed = current > 0.001
+        ? Math.max(0.18, Math.min(6.2, (0.8 + current * 1.15) * resistanceSlowFactor * 1.6))
+        : 0;
+      wheels.push({ mesh: wheelGroup, speed: wheelSpeed });
 
-        spawnParticlesSeries(vHeight, midHeight);
+      // ラベル（抵抗と電圧降下と電流）
+      const bg = name === 'R1' ? 'rgba(225, 29, 72, 0.94)' : 'rgba(162, 28, 175, 0.94)';
+      const lbl = makeLabelSprite(`${name}：${resistance}Ω`, bg, 0.56);
+      const subLbl = makeLabelSprite(`${dropV.toFixed(1)}V / ${current.toFixed(2)}A`, 'rgba(15, 23, 42, 0.92)', 0.45);
+      lbl.position.set(x + 0.0, yCenter + rad + 0.72, z);
+      subLbl.position.set(x + 0.0, yCenter - rad - 0.55, z);
+      labelGroup.add(lbl);
+      labelGroup.add(subLbl);
     }
 
-    function spawnParticlesSeries(topY, midY) {
-        const startX = -6;
-        for (let i = 0; i < config.particleCount; i++) {
-            particles.push({
-                mesh: createParticle(),
-                progress: Math.random(),
-                type: 'series',
-                topY: topY,
-                midY: midY
-            });
-        }
-    }
-
-    // --- 並列回路の構築 ---
-    function buildParallelCircuit() {
-        const vHeight = config.voltage;
-        const startX = -6;
-
-        // 0. ポンプ設置
-        createPump(startX, 0, 0);
-
-        // 1. リフトアップ
-        createPipe(new THREE.Vector3(startX, 0.5, 0), new THREE.Vector3(startX, vHeight, 0));
-        
-        // 2. 上段タンク
-        createTank(startX, vHeight, 0, 3, 1, 4);
-
-        // 3. 分岐
-        // 経路1 (R1 - 手前)
-        createPipe(new THREE.Vector3(startX, vHeight, 0), new THREE.Vector3(2, vHeight, 2)); 
-        createWaterWheel(2, vHeight/2, 2, 'R1'); // R1
-        createPipe(new THREE.Vector3(2, vHeight, 2), new THREE.Vector3(2, 0, 2));
-
-        // 経路2 (R2 - 奥)
-        createPipe(new THREE.Vector3(startX, vHeight, 0), new THREE.Vector3(2, vHeight, -2)); 
-        createWaterWheel(2, vHeight/2, -2, 'R2'); // R2
-        createPipe(new THREE.Vector3(2, vHeight, -2), new THREE.Vector3(2, 0, -2));
-
-        // 4. 合流・戻り
-        createPipe(new THREE.Vector3(2, 0, 2), new THREE.Vector3(startX + 1.25, 0, 0)); 
-        createPipe(new THREE.Vector3(2, 0, -2), new THREE.Vector3(startX + 1.25, 0, 0));
-
-        spawnParticlesParallel(vHeight);
-    }
-
-    function spawnParticlesParallel(topY) {
-        for (let i = 0; i < config.particleCount; i++) {
-            const totalI = circuitState.totalCurrent;
-            const threshold = totalI > 0 ? (circuitState.i1 / totalI) : 0.5;
-            const pathId = Math.random() < threshold ? 1 : 2; // 1=R1, 2=R2
-
-            particles.push({
-                mesh: createParticle(),
-                progress: Math.random(),
-                type: 'parallel',
-                pathId: pathId,
-                topY: topY
-            });
-        }
-    }
-
-    function createParticle() {
-        const geo = new THREE.SphereGeometry(0.15, 8, 8);
-        const mat = new THREE.MeshBasicMaterial({ color: 0x00FFFF });
-        const mesh = new THREE.Mesh(geo, mat);
-        scene.add(mesh);
-        return mesh;
-    }
-
-    // --- アニメーション制御 ---
-
-    function lerp(v1, v2, t) {
-        return new THREE.Vector3().lerpVectors(v1, v2, t);
-    }
-
-    function updateParticles() {
-        const speedBase = 0.005;
-
-        particles.forEach(p => {
-            let speed = 0;
-
-            if (p.type === 'series') {
-                speed = circuitState.totalCurrent * speedBase;
-                p.progress += speed;
-                if (p.progress > 1) p.progress -= 1;
-                
-                const top = p.topY;
-                const mid = p.midY;
-                const sx = -6;
-
-                // ポンプ位置調整: startX から少しずらしてポンプ内部を通っているように見せる
-                // リターン位置も調整
-                
-                if (p.progress < 0.1) { // 上昇 (ポンプ内)
-                    let t = p.progress / 0.1;
-                    p.mesh.position.copy(lerp(new THREE.Vector3(sx,0,0), new THREE.Vector3(sx,top,0), t));
-                } else if (p.progress < 0.3) { // 上段移動
-                    let t = (p.progress - 0.1) / 0.2;
-                    p.mesh.position.copy(lerp(new THREE.Vector3(sx,top,0), new THREE.Vector3(0,top,0), t));
-                } else if (p.progress < 0.4) { // R1落下
-                    let t = (p.progress - 0.3) / 0.1;
-                    p.mesh.position.copy(lerp(new THREE.Vector3(0,top,0), new THREE.Vector3(0,mid,0), t));
-                } else if (p.progress < 0.6) { // 中段移動
-                    let t = (p.progress - 0.4) / 0.2;
-                    p.mesh.position.copy(lerp(new THREE.Vector3(0,mid,0), new THREE.Vector3(6,mid,0), t));
-                } else if (p.progress < 0.7) { // R2落下
-                    let t = (p.progress - 0.6) / 0.1;
-                    p.mesh.position.copy(lerp(new THREE.Vector3(6,mid,0), new THREE.Vector3(6,0,0), t));
-                } else { // 戻り (ポンプの横へ吸い込まれる)
-                    let t = (p.progress - 0.7) / 0.3;
-                    p.mesh.position.copy(lerp(new THREE.Vector3(6,0,0), new THREE.Vector3(sx,0,0), t));
-                }
-
-            } else {
-                let currentI = (p.pathId === 1) ? circuitState.i1 : circuitState.i2;
-                speed = currentI * speedBase;
-                
-                p.progress += speed;
-                if (p.progress > 1) p.progress -= 1;
-
-                const top = p.topY;
-                const sx = -6;
-                const zOffset = (p.pathId === 1) ? 2 : -2;
-
-                if (p.progress < 0.1) {
-                    let t = p.progress / 0.1;
-                    p.mesh.position.copy(lerp(new THREE.Vector3(sx,0,0), new THREE.Vector3(sx,top,0), t));
-                } else if (p.progress < 0.3) {
-                    let t = (p.progress - 0.1) / 0.2;
-                    p.mesh.position.copy(lerp(new THREE.Vector3(sx,top,0), new THREE.Vector3(2,top,zOffset), t));
-                } else if (p.progress < 0.5) {
-                    let t = (p.progress - 0.3) / 0.2;
-                    p.mesh.position.copy(lerp(new THREE.Vector3(2,top,zOffset), new THREE.Vector3(2,0,zOffset), t));
-                } else { // 戻り (少しポンプ寄りに)
-                    let t = (p.progress - 0.5) / 0.5;
-                    p.mesh.position.copy(lerp(new THREE.Vector3(2,0,zOffset), new THREE.Vector3(sx,0,0), t));
-                }
+    // 折れ線サンプラー（水の粒を等間隔＆一定速度で流す）
+    function createPolylineSampler(points) {
+      const segLens = [];
+      let total = 0;
+      for (let i = 0; i < points.length - 1; i++) {
+        const d = points[i].distanceTo(points[i + 1]);
+        segLens.push(d);
+        total += d;
+      }
+      return {
+        total,
+        sample(distNorm) {
+          let dist = ((distNorm % 1) + 1) % 1 * total;
+          for (let i = 0; i < segLens.length; i++) {
+            if (dist <= segLens[i] || i === segLens.length - 1) {
+              const alpha = segLens[i] > 0 ? dist / segLens[i] : 0;
+              return new THREE.Vector3().lerpVectors(points[i], points[i + 1], alpha);
             }
-        });
+            dist -= segLens[i];
+          }
+          return points[0].clone();
+        }
+      };
     }
 
-    function updateWheels() {
-        wheels.forEach((w, index) => {
-            let rotationSpeed = 0;
-            const speedFactor = 0.1;
-
-            if (config.mode === 'series') {
-                rotationSpeed = circuitState.totalCurrent * speedFactor;
-            } else {
-                if (w.mesh.position.z > 0) { // R1
-                    rotationSpeed = circuitState.i1 * speedFactor;
-                } else { // R2
-                    rotationSpeed = circuitState.i2 * speedFactor;
-                }
-            }
-            w.mesh.rotation.z -= rotationSpeed;
-        });
+    function createWaterParticle() {
+      const g = new THREE.Group();
+      g.add(new THREE.Mesh(particleGeo, particleMat));
+      g.add(new THREE.Mesh(particleHaloGeo, particleHaloMat));
+      return g;
     }
 
+    // 電流 I に応じて「速度は一定」のまま「粒の数（密度）」を滑らかかつ大きく変化させる
+    function addFlowStream(points, currentAmp) {
+      const sampler = createPolylineSampler(points);
+      // 小さな電流領域（0.05A〜0.6A）でも粒数の差がはっきり見えるように下限を下げて感度を上げる
+      const densityPerUnit = Math.max(0.05, Math.min(2.4, currentAmp * 1.15));
+      const count = Math.max(1, Math.min(72, Math.round(sampler.total * densityPerUnit)));
+      const particles = [];
+      for (let i = 0; i < count; i++) {
+        const p = createWaterParticle();
+        particleGroup.add(p);
+        particles.push({ mesh: p, offset: i / count });
+      }
+      // 線形速度を一定（約 2.5 units/sec）に保ち、電流は粒の量で表現する
+      flows.push({ sampler, particles, linearSpeed: 2.5, phase: 0 });
+    }
+
+    // 物理計算
+    function computeCircuit() {
+      const V = state.voltage;
+      const R1 = state.r1;
+      const R2 = state.r2;
+
+      if (state.mode === 'single') {
+        state.rTotal = R1;
+        state.iTotal = V / R1;
+        state.i1 = state.iTotal;
+        state.i2 = 0;
+        state.v1 = V;
+        state.v2 = 0;
+      } else if (state.mode === 'series') {
+        state.rTotal = R1 + R2;
+        state.iTotal = V / state.rTotal;
+        state.i1 = state.iTotal;
+        state.i2 = state.iTotal;
+        state.v1 = state.iTotal * R1;
+        state.v2 = state.iTotal * R2;
+      } else {
+        state.rTotal = (R1 * R2) / (R1 + R2);
+        state.i1 = V / R1;
+        state.i2 = V / R2;
+        state.iTotal = state.i1 + state.i2;
+        state.v1 = V;
+        state.v2 = V;
+      }
+    }
+
+    // 3D回路全体を再構築
+    function rebuildCircuit() {
+      computeCircuit();
+      clearGroup(circuitGroup);
+      clearGroup(labelGroup);
+      clearGroup(particleGroup);
+      wheels = [];
+      flows = [];
+
+      const h0 = 0.0;
+      const hTop = 1.8 + state.voltage * 0.42; // 高さ＝電圧V（2.22〜6.84）
+
+      // 上から見たとき（XZ平面）の形を 2D 回路図と完全に一致させる長方形座標
+      //   左辺 x = xL : 電源ポンプ（z:+側 低い → z:-側 高い）
+      //   上辺 z = zT (-4.2) : 高い水路（＋側、y = hTop）
+      //   右辺 x = xR : 抵抗・水車（y = hTop → y = h0 へ落ちる）
+      //   下辺 z = zB (+4.2) : 低い戻り水路（－側、y = h0）
+      const xL = -5.2;
+      const xR = 5.2;
+      const zT = -4.2;
+      const zB = 4.2;
+
+      addPump(xL, hTop, 0);
+
+      if (state.mode === 'single') {
+        const pts = [
+          new THREE.Vector3(xL, h0, zB),
+          new THREE.Vector3(xL, h0, 0),
+          new THREE.Vector3(xL, hTop, 0),
+          new THREE.Vector3(xL, hTop, zT),
+          new THREE.Vector3(xR, hTop, zT),
+          new THREE.Vector3(xR, hTop, -0.5),
+          new THREE.Vector3(xR, h0, 0.5),
+          new THREE.Vector3(xR, h0, zB),
+          new THREE.Vector3(xL, h0, zB)
+        ];
+        addPolylinePipe(pts, 0.34);
+        addSupport(xL, hTop, zT);
+        addSupport(0, hTop, zT);
+        addSupport(xR, hTop, zT);
+        addSupport(xR, hTop, -0.5);
+
+        addWaterwheel(xR, (hTop + h0) / 2, 0, state.r1, state.i1, 'R1', 0xf43f5e, state.v1);
+        addFlowStream(pts, state.iTotal);
+      } else if (state.mode === 'series') {
+        // 直列回路：上から見て右辺に R1(奥/上側) → R2(手前/下側) を並べ、高さも2段で落ちる
+        const hMid = h0 + (hTop - h0) * (state.v2 / state.voltage);
+        const zR1 = -1.9;
+        const zR2 = 1.9;
+
+        const pts = [
+          new THREE.Vector3(xL, h0, zB),
+          new THREE.Vector3(xL, h0, 0),
+          new THREE.Vector3(xL, hTop, 0),
+          new THREE.Vector3(xL, hTop, zT),
+          new THREE.Vector3(xR, hTop, zT),
+          new THREE.Vector3(xR, hTop, zR1 - 0.5),
+          new THREE.Vector3(xR, hMid, zR1 + 0.5),
+          new THREE.Vector3(xR, hMid, zR2 - 0.5),
+          new THREE.Vector3(xR, h0, zR2 + 0.5),
+          new THREE.Vector3(xR, h0, zB),
+          new THREE.Vector3(xL, h0, zB)
+        ];
+        addPolylinePipe(pts, 0.34);
+        addSupport(xL, hTop, zT);
+        addSupport(0, hTop, zT);
+        addSupport(xR, hTop, zT);
+        addSupport(xR, hMid, 0);
+
+        // 分圧境界マーカー（中段の高さ hMid）
+        const midRing = new THREE.Mesh(
+          new THREE.TorusGeometry(0.5, 0.055, 10, 24),
+          new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.78 })
+        );
+        midRing.rotation.x = Math.PI / 2;
+        midRing.position.set(xR, hMid, 0);
+        circuitGroup.add(midRing);
+
+        addWaterwheel(xR, (hTop + hMid) / 2, zR1, state.r1, state.i1, 'R1', 0xf43f5e, state.v1);
+        addWaterwheel(xR, (hMid + h0) / 2, zR2, state.r2, state.i2, 'R2', 0xc084fc, state.v2);
+        addFlowStream(pts, state.iTotal);
+      } else {
+        // 並列回路：上から見て 2D 回路図と完全一致する2本の縦枝（xB1 と xR）
+        const xB1 = 0.8;
+
+        // 共通の上側（ポンプ→分岐点 xB1）
+        const trunkTop = [
+          new THREE.Vector3(xL, h0, zB),
+          new THREE.Vector3(xL, h0, 0),
+          new THREE.Vector3(xL, hTop, 0),
+          new THREE.Vector3(xL, hTop, zT),
+          new THREE.Vector3(xB1, hTop, zT)
+        ];
+        // 共通の下側（合流点 xB1→ポンプ）
+        const trunkBot = [
+          new THREE.Vector3(xB1, h0, zB),
+          new THREE.Vector3(xL, h0, zB)
+        ];
+        // 枝1（内側 R1：x = xB1 で全落差 hTop→h0）
+        const branch1 = [
+          new THREE.Vector3(xB1, hTop, zT),
+          new THREE.Vector3(xB1, hTop, -0.5),
+          new THREE.Vector3(xB1, h0, 0.5),
+          new THREE.Vector3(xB1, h0, zB)
+        ];
+        // 枝2（外側 R2：x = xR で全落差 hTop→h0）
+        const branch2 = [
+          new THREE.Vector3(xB1, hTop, zT),
+          new THREE.Vector3(xR, hTop, zT),
+          new THREE.Vector3(xR, hTop, -0.5),
+          new THREE.Vector3(xR, h0, 0.5),
+          new THREE.Vector3(xR, h0, zB),
+          new THREE.Vector3(xB1, h0, zB)
+        ];
+
+        addPolylinePipe(trunkTop, 0.39);
+        addPolylinePipe(trunkBot, 0.39);
+        addPolylinePipe(branch1, 0.32);
+        addPolylinePipe(branch2, 0.32);
+
+        addSupport(xL, hTop, zT);
+        addSupport(xB1, hTop, zT);
+        addSupport(xR, hTop, zT);
+        addSupport(xB1, hTop, -0.5);
+        addSupport(xR, hTop, -0.5);
+
+        // 分岐・合流ノードの球マーカー（2Dの黒丸に対応）
+        const nodeMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, emissive: 0x64748b, emissiveIntensity: 0.35 });
+        [new THREE.Vector3(xB1, hTop, zT), new THREE.Vector3(xB1, h0, zB)].forEach(pos => {
+          const dot = new THREE.Mesh(new THREE.SphereGeometry(0.46, 16, 16), nodeMat);
+          dot.position.copy(pos);
+          circuitGroup.add(dot);
+        });
+
+        addWaterwheel(xB1, (hTop + h0) / 2, 0, state.r1, state.i1, 'R1', 0xf43f5e, state.v1);
+        addWaterwheel(xR, (hTop + h0) / 2, 0, state.r2, state.i2, 'R2', 0xc084fc, state.v2);
+
+        addFlowStream(trunkTop, state.iTotal);
+        addFlowStream(trunkBot, state.iTotal);
+        addFlowStream(branch1, state.i1);
+        addFlowStream(branch2, state.i2);
+      }
+
+      labelGroup.visible = state.showLabels;
+      updateUI();
+    }
+
+    // ===== UI 更新 =====
+    function updateUI() {
+      const isSingle = state.mode === 'single';
+      document.getElementById('mode-single').classList.toggle('active', state.mode === 'single');
+      document.getElementById('mode-series').classList.toggle('active', state.mode === 'series');
+      document.getElementById('mode-parallel').classList.toggle('active', state.mode === 'parallel');
+      document.getElementById('r2-wrap').classList.toggle('hidden', isSingle);
+
+      document.getElementById('val-v').textContent = `${state.voltage.toFixed(1)} V`;
+      document.getElementById('slider-v').value = state.voltage;
+      document.getElementById('val-r1').textContent = `${state.r1} Ω`;
+      document.getElementById('slider-r1').value = state.r1;
+      document.getElementById('val-r2').textContent = `${state.r2} Ω`;
+      document.getElementById('slider-r2').value = state.r2;
+
+      // 1本回路ではオプション枠を非表示（機能重複を避ける）
+      document.getElementById('opt-container').classList.toggle('hidden', isSingle);
+
+      // オプションスライダー（全体の電流 I）の同期更新
+      const optIt = document.getElementById('slider-opt-it');
+      const maxIt = Math.max(0.2, Number((12 / state.rTotal).toFixed(2)));
+      const minIt = Math.max(0.01, Number((1 / state.rTotal).toFixed(2)));
+      optIt.min = minIt;
+      optIt.max = maxIt;
+      optIt.value = Math.max(minIt, Math.min(maxIt, state.iTotal));
+      document.getElementById('val-opt-it').textContent = `${state.iTotal.toFixed(2)} A`;
+
+      const modeName = state.mode === 'single' ? '1本回路' : state.mode === 'series' ? '直列回路' : '並列回路';
+      document.getElementById('mon-mode').textContent = modeName;
+      document.getElementById('mon-v').textContent = `${state.voltage.toFixed(1)} V`;
+      document.getElementById('mon-rt').textContent = `${state.rTotal.toFixed(2)} Ω`;
+      document.getElementById('mon-it').textContent = `${state.iTotal.toFixed(2)} A`;
+
+      const detail = document.getElementById('mon-detail');
+      const formula = document.getElementById('formula-box');
+      const hint = document.getElementById('hint-box');
+
+      if (state.mode === 'single') {
+        detail.innerHTML = `<div class="text-slate-300">R1：${state.v1.toFixed(1)} V ／ ${state.i1.toFixed(2)} A</div>`;
+        formula.innerHTML = `
+          <div class="font-bold text-slate-200 mb-1">オームの法則</div>
+          <div class="font-mono text-sky-300 font-bold">I = V ÷ R = ${state.voltage.toFixed(1)} ÷ ${state.r1} = ${state.iTotal.toFixed(2)} A</div>`;
+        hint.innerHTML = `
+          <div class="font-bold text-sky-300 mb-1">観察のポイント</div>
+          <ul class="list-disc list-inside space-y-1 text-slate-300">
+            <li>電圧 V を上げるとポンプが高くなり、流れる水の粒の<span class="text-white font-bold">量</span>が増えます。</li>
+            <li>抵抗 R を大きくすると水車が重くなり、流れる<span class="text-white font-bold">量</span>が減ります。</li>
+          </ul>`;
+      } else if (state.mode === 'series') {
+        detail.innerHTML = `
+          <div class="flex justify-between gap-2 text-rose-200"><span>R1（上段）</span><span class="font-mono">${state.v1.toFixed(1)}V / ${state.i1.toFixed(2)}A</span></div>
+          <div class="flex justify-between gap-2 text-fuchsia-200"><span>R2（下段）</span><span class="font-mono">${state.v2.toFixed(1)}V / ${state.i2.toFixed(2)}A</span></div>`;
+        formula.innerHTML = `
+          <div class="font-bold text-slate-200 mb-1">直列回路のきまり</div>
+          <div class="font-mono text-slate-300">R全体 = R1 + R2 = ${state.rTotal.toFixed(0)} Ω</div>
+          <div class="font-mono text-amber-300">V = V1 + V2 (${state.v1.toFixed(1)} + ${state.v2.toFixed(1)})</div>
+          <div class="font-mono text-sky-300">I = I1 = I2 = ${state.iTotal.toFixed(2)} A</div>`;
+        hint.innerHTML = `
+          <div class="font-bold text-sky-300 mb-1">観察のポイント</div>
+          <ul class="list-disc list-inside space-y-1 text-slate-300">
+            <li>1本の水路なので、どこも流れる水の粒の<span class="text-white font-bold">量は同じ</span>です。</li>
+            <li>抵抗が大きい方の水車の落差（電圧）が<span class="text-white font-bold">大きく</span>なります。</li>
+          </ul>`;
+      } else {
+        detail.innerHTML = `
+          <div class="flex justify-between gap-2 text-rose-200"><span>R1（手前）</span><span class="font-mono">${state.v1.toFixed(1)}V / ${state.i1.toFixed(2)}A</span></div>
+          <div class="flex justify-between gap-2 text-fuchsia-200"><span>R2（奥）</span><span class="font-mono">${state.v2.toFixed(1)}V / ${state.i2.toFixed(2)}A</span></div>`;
+        formula.innerHTML = `
+          <div class="font-bold text-slate-200 mb-1">並列回路のきまり</div>
+          <div class="font-mono text-amber-300">V = V1 = V2 = ${state.voltage.toFixed(1)} V</div>
+          <div class="font-mono text-sky-300">I = I1 + I2 (${state.i1.toFixed(2)} + ${state.i2.toFixed(2)} = ${state.iTotal.toFixed(2)} A)</div>
+          <div class="font-mono text-slate-300">R全体 = ${state.rTotal.toFixed(2)} Ω</div>`;
+        hint.innerHTML = `
+          <div class="font-bold text-sky-300 mb-1">観察のポイント</div>
+          <ul class="list-disc list-inside space-y-1 text-slate-300">
+            <li>どちらの枝も落差（電圧）は<span class="text-white font-bold">同じ</span>です。</li>
+            <li>抵抗が小さい（軽い水車）側に、より<span class="text-white font-bold">多くの水の粒</span>が流れます。</li>
+          </ul>`;
+      }
+    }
+
+    // ===== 視点プリセット =====
+    let cameraTargetPos = null;
+    let cameraTargetLook = new THREE.Vector3(0, 2.3, 0);
+    function setCameraView(preset) {
+      const cy = 1.0 + state.voltage * 0.22;
+      cameraTargetLook = new THREE.Vector3(0, cy, 0);
+      if (preset === 'iso') cameraTargetPos = new THREE.Vector3(1.8, cy + 9.2, 16.5);
+      else if (preset === 'front') cameraTargetPos = new THREE.Vector3(0, cy + 1.2, 19.5);
+      else if (preset === 'top') cameraTargetPos = new THREE.Vector3(0, 22.0, 0.01);
+      else if (preset === 'side') cameraTargetPos = new THREE.Vector3(18.5, cy + 1.8, 0.2);
+    }
+    document.querySelectorAll('.view-btn').forEach(btn => {
+      btn.addEventListener('click', () => setCameraView(btn.dataset.view));
+    });
+
+    // ===== UI イベント =====
+    document.getElementById('mode-single').addEventListener('click', () => { state.mode = 'single'; rebuildCircuit(); });
+    document.getElementById('mode-series').addEventListener('click', () => { state.mode = 'series'; rebuildCircuit(); });
+    document.getElementById('mode-parallel').addEventListener('click', () => { state.mode = 'parallel'; rebuildCircuit(); });
+
+    document.getElementById('slider-v').addEventListener('input', (e) => { state.voltage = Number(e.target.value); rebuildCircuit(); });
+    document.getElementById('slider-r1').addEventListener('input', (e) => { state.r1 = Number(e.target.value); rebuildCircuit(); });
+    document.getElementById('slider-r2').addEventListener('input', (e) => { state.r2 = Number(e.target.value); rebuildCircuit(); });
+
+    // オプション開閉（初期状態は非表示）
+    document.getElementById('btn-toggle-opt').addEventListener('click', () => {
+      const panel = document.getElementById('opt-panel');
+      const arrow = document.getElementById('opt-arrow');
+      const isHidden = panel.classList.toggle('hidden');
+      arrow.textContent = isHidden ? '＋ 開く' : '－ 閉じる';
+    });
+
+    // オプション：全体の電流 I を動かすと上の電源電圧 V が自動連動
+    document.getElementById('slider-opt-it').addEventListener('input', (e) => {
+      const targetI = Number(e.target.value);
+      const nextV = Math.max(1, Math.min(12, Math.round(targetI * state.rTotal * 2) / 2));
+      state.voltage = nextV;
+      rebuildCircuit();
+    });
+
+    document.getElementById('tog-labels').addEventListener('click', (e) => {
+      state.showLabels = !state.showLabels;
+      labelGroup.visible = state.showLabels;
+      e.currentTarget.classList.toggle('active', state.showLabels);
+    });
+    document.getElementById('tog-play').addEventListener('click', (e) => {
+      state.playing = !state.playing;
+      e.currentTarget.classList.toggle('active', state.playing);
+      e.currentTarget.textContent = state.playing ? '再生中' : '一時停止';
+    });
+
+    // ===== 2D回路図キャンバス（3D水路モデルと完全連動） =====
+    const dCanvas = document.getElementById('diagram-canvas');
+    const dCtx = dCanvas.getContext('2d');
+    let dW = 300, dH = 260, dDpr = 1;
+    let diagramPhase = 0;
+
+    function resizeDiagram() {
+      const rect = dCanvas.parentElement.getBoundingClientRect();
+      dDpr = Math.min(window.devicePixelRatio || 1, 2);
+      dW = Math.max(160, rect.width);
+      dH = Math.max(120, rect.height);
+      dCanvas.width = Math.round(dW * dDpr);
+      dCanvas.height = Math.round(dH * dDpr);
+    }
+
+    // 2D折れ線上に等間隔＆一定速度で電流の粒を描画
+    function drawDiagramFlow(pts, currentAmp, phaseDistPx) {
+      let total = 0;
+      const lens = [];
+      for (let i = 0; i < pts.length - 1; i++) {
+        const len = Math.hypot(pts[i + 1].x - pts[i].x, pts[i + 1].y - pts[i].y);
+        lens.push(len);
+        total += len;
+      }
+      if (total < 1) return;
+
+      // 電流が大きいほど粒の間隔を詰めて「量」を増やす（小さい電流域でも変化が見えるよう調整）
+      const spacing = Math.max(12, Math.min(180, 26 / Math.pow(Math.max(0.04, currentAmp), 0.75)));
+      const offset0 = ((phaseDistPx % spacing) + spacing) % spacing;
+
+      for (let dist = offset0; dist < total; dist += spacing) {
+        let acc = 0;
+        for (let i = 0; i < lens.length; i++) {
+          if (dist <= acc + lens[i] || i === lens.length - 1) {
+            const t = lens[i] > 0 ? (dist - acc) / lens[i] : 0;
+            const x = pts[i].x + (pts[i + 1].x - pts[i].x) * t;
+            const y = pts[i].y + (pts[i + 1].y - pts[i].y) * t;
+            dCtx.beginPath();
+            dCtx.arc(x, y, 6.2, 0, Math.PI * 2);
+            dCtx.fillStyle = 'rgba(56, 189, 248, 0.28)';
+            dCtx.fill();
+            dCtx.beginPath();
+            dCtx.arc(x, y, 3.6, 0, Math.PI * 2);
+            dCtx.fillStyle = '#38bdf8';
+            dCtx.fill();
+            break;
+          }
+          acc += lens[i];
+        }
+      }
+    }
+
+    // 2D電源シンボル（回転角度 rot を逆回転させて文字だけ常に正立表示）
+    function drawBattery(x, yMid, rot) {
+      dCtx.save();
+      dCtx.translate(x, yMid);
+      dCtx.fillStyle = '#0d1629';
+      dCtx.fillRect(-16, -10, 32, 20);
+      // ＋極（上・長い線）
+      dCtx.strokeStyle = '#fbbf24';
+      dCtx.lineWidth = 3;
+      dCtx.beginPath();
+      dCtx.moveTo(-16, -7);
+      dCtx.lineTo(16, -7);
+      dCtx.stroke();
+      // －極（下・短い太い線）
+      dCtx.lineWidth = 5;
+      dCtx.beginPath();
+      dCtx.moveTo(-9, 7);
+      dCtx.lineTo(9, 7);
+      dCtx.stroke();
+
+      // 極ラベルと電圧値（正立で読みやすく表示）
+      dCtx.save();
+      dCtx.translate(19, -6);
+      dCtx.rotate(-rot);
+      dCtx.fillStyle = '#fde68a';
+      dCtx.font = '800 11px Inter, sans-serif';
+      dCtx.textAlign = 'center';
+      dCtx.textBaseline = 'middle';
+      dCtx.fillText('＋', 0, 0);
+      dCtx.restore();
+
+      dCtx.save();
+      dCtx.translate(16, 10);
+      dCtx.rotate(-rot);
+      dCtx.fillStyle = '#94a3b8';
+      dCtx.font = '800 11px Inter, sans-serif';
+      dCtx.textAlign = 'center';
+      dCtx.textBaseline = 'middle';
+      dCtx.fillText('－', 0, 0);
+      dCtx.restore();
+
+      dCtx.save();
+      dCtx.translate(-26, 0);
+      dCtx.rotate(-rot);
+      dCtx.fillStyle = '#fbbf24';
+      dCtx.font = '800 11px Inter, "Noto Sans JP", sans-serif';
+      dCtx.textAlign = 'center';
+      dCtx.textBaseline = 'middle';
+      dCtx.fillText(`${state.voltage.toFixed(1)}V`, 0, 0);
+      dCtx.restore();
+
+      dCtx.restore();
+    }
+
+    // 2D抵抗器シンボル（JISの四角形、文字は常に正立表示）
+    function drawResistor(x, y, label, ohm, vVal, iVal, colorHex, horizontal, rot) {
+      const rw = horizontal ? 50 : 22;
+      const rh = horizontal ? 22 : 48;
+      dCtx.save();
+      dCtx.translate(x, y);
+      dCtx.fillStyle = '#0f172a';
+      dCtx.strokeStyle = colorHex;
+      dCtx.lineWidth = 2.6;
+      dCtx.beginPath();
+      dCtx.roundRect(-rw / 2, -rh / 2, rw, rh, 4);
+      dCtx.fill();
+      dCtx.stroke();
+
+      // 中心ラベル（R1 / R2）は常に正立
+      dCtx.save();
+      dCtx.rotate(-rot);
+      dCtx.fillStyle = '#f8fafc';
+      dCtx.font = '900 10.5px Inter, sans-serif';
+      dCtx.textAlign = 'center';
+      dCtx.textBaseline = 'middle';
+      dCtx.fillText(label, 0, 0.5);
+      dCtx.restore();
+
+      // 数値ラベル（常に正立で読める）
+      dCtx.save();
+      dCtx.translate(horizontal ? 0 : -34, horizontal ? -22 : 0);
+      dCtx.rotate(-rot);
+      dCtx.textAlign = 'center';
+      dCtx.textBaseline = 'middle';
+      dCtx.font = '700 9.5px Inter, "Noto Sans JP", sans-serif';
+      dCtx.fillStyle = colorHex;
+      dCtx.fillText(`${ohm}Ω`, 0, -10);
+      dCtx.fillStyle = '#e2e8f0';
+      dCtx.fillText(`${vVal.toFixed(1)}V`, 0, 1);
+      dCtx.fillStyle = '#7dd3fc';
+      dCtx.fillText(`${iVal.toFixed(2)}A`, 0, 12);
+      dCtx.restore();
+
+      dCtx.restore();
+    }
+
+    function renderDiagram() {
+      dCtx.save();
+      dCtx.setTransform(dDpr, 0, 0, dDpr, 0, 0);
+      dCtx.fillStyle = '#0d1629';
+      dCtx.fillRect(0, 0, dW, dH);
+
+      // うっすら方眼グリッド
+      dCtx.strokeStyle = 'rgba(148, 163, 184, 0.06)';
+      dCtx.lineWidth = 1;
+      dCtx.beginPath();
+      for (let gx = 0; gx < dW; gx += 24) { dCtx.moveTo(gx, 0); dCtx.lineTo(gx, dH); }
+      for (let gy = 0; gy < dH; gy += 24) { dCtx.moveTo(0, gy); dCtx.lineTo(dW, gy); }
+      dCtx.stroke();
+
+      // 3Dカメラの水平回転角（azimuthal angle）に連動して 2D 回路図を平面回転
+      const az = controls.getAzimuthalAngle();
+      const minSide = Math.min(dW, dH);
+      const halfW = minSide * 0.28;
+      const halfH = minSide * 0.23;
+      const xL = -halfW;
+      const xR = halfW;
+      const yT = -halfH;
+      const yB = halfH;
+      const yM = 0;
+
+      dCtx.translate(dW / 2, dH / 2);
+      dCtx.rotate(az);
+
+      dCtx.strokeStyle = '#64748b';
+      dCtx.lineWidth = 2.6;
+      dCtx.lineJoin = 'round';
+      dCtx.lineCap = 'round';
+
+      if (state.mode === 'single') {
+        const pts = [
+          { x: xL, y: yB }, { x: xL, y: yT },
+          { x: xR, y: yT }, { x: xR, y: yB }, { x: xL, y: yB }
+        ];
+        dCtx.beginPath();
+        dCtx.moveTo(pts[0].x, pts[0].y);
+        pts.slice(1).forEach(p => dCtx.lineTo(p.x, p.y));
+        dCtx.stroke();
+
+        drawDiagramFlow(pts, state.iTotal, diagramPhase);
+        drawBattery(xL, yM, az);
+        drawResistor(xR, yM, 'R1', state.r1, state.v1, state.i1, '#fb7185', false, az);
+      } else if (state.mode === 'series') {
+        const pts = [
+          { x: xL, y: yB }, { x: xL, y: yT },
+          { x: xR, y: yT }, { x: xR, y: yB }, { x: xL, y: yB }
+        ];
+        dCtx.beginPath();
+        dCtx.moveTo(pts[0].x, pts[0].y);
+        pts.slice(1).forEach(p => dCtx.lineTo(p.x, p.y));
+        dCtx.stroke();
+
+        drawDiagramFlow(pts, state.iTotal, diagramPhase);
+        drawBattery(xL, yM, az);
+        const yR1 = yT + (yB - yT) * 0.27;
+        const yR2 = yT + (yB - yT) * 0.73;
+        drawResistor(xR, yR1, 'R1', state.r1, state.v1, state.i1, '#fb7185', false, az);
+        drawResistor(xR, yR2, 'R2', state.r2, state.v2, state.i2, '#e879f9', false, az);
+      } else {
+        const xB1 = xL + (xR - xL) * 0.57;
+
+        const trunkTop = [{ x: xL, y: yB }, { x: xL, y: yT }, { x: xB1, y: yT }];
+        const trunkBot = [{ x: xB1, y: yB }, { x: xL, y: yB }];
+        const branch1 = [{ x: xB1, y: yT }, { x: xB1, y: yB }];
+        const branch2 = [{ x: xB1, y: yT }, { x: xR, y: yT }, { x: xR, y: yB }, { x: xB1, y: yB }];
+
+        [trunkTop, trunkBot, branch1, branch2].forEach(arr => {
+          dCtx.beginPath();
+          dCtx.moveTo(arr[0].x, arr[0].y);
+          arr.slice(1).forEach(p => dCtx.lineTo(p.x, p.y));
+          dCtx.stroke();
+        });
+
+        drawDiagramFlow(trunkTop, state.iTotal, diagramPhase);
+        drawDiagramFlow(trunkBot, state.iTotal, diagramPhase);
+        drawDiagramFlow(branch1, state.i1, diagramPhase);
+        drawDiagramFlow(branch2, state.i2, diagramPhase);
+
+        [{ x: xB1, y: yT }, { x: xB1, y: yB }].forEach(n => {
+          dCtx.beginPath(); dCtx.arc(n.x, n.y, 4, 0, Math.PI * 2);
+          dCtx.fillStyle = '#e2e8f0'; dCtx.fill();
+        });
+
+        drawBattery(xL, yM, az);
+        drawResistor(xB1, yM, 'R1', state.r1, state.v1, state.i1, '#fb7185', false, az);
+        drawResistor(xR, yM, 'R2', state.r2, state.v2, state.i2, '#e879f9', false, az);
+      }
+
+      dCtx.restore();
+    }
+
+    function resize() {
+      const w = Math.max(200, wrap.clientWidth);
+      const h = Math.max(200, wrap.clientHeight);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+      resizeDiagram();
+    }
+    window.addEventListener('resize', resize);
+
+    // ===== アニメーションループ =====
+    const clock = new THREE.Clock();
     function animate() {
-        requestAnimationFrame(animate);
-        updateParticles();
-        updateWheels();
-        controls.update();
-        renderer.render(scene, camera);
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+
+      if (cameraTargetPos) {
+        camera.position.lerp(cameraTargetPos, 0.12);
+        controls.target.lerp(cameraTargetLook, 0.12);
+        if (camera.position.distanceTo(cameraTargetPos) < 0.08) cameraTargetPos = null;
+      }
+
+      if (state.playing) {
+        // 水車の回転
+        wheels.forEach(w => {
+          w.mesh.rotation.z -= w.speed * dt;
+        });
+
+        // 水の粒（一定速度で滑らかに移動）
+        flows.forEach(f => {
+          f.phase = (f.phase + (dt * f.linearSpeed) / f.sampler.total) % 1;
+          f.particles.forEach(p => {
+            p.mesh.position.copy(f.sampler.sample(p.offset + f.phase));
+          });
+        });
+
+        // 2D回路図の電流粒も同じリズム（一定速度）で移動
+        diagramPhase += dt * 42;
+      }
+
+      controls.update();
+      renderer.render(scene, camera);
+      renderDiagram();
     }
 
-    // --- UI ロジック ---
-    window.setMode = function(mode) {
-        config.mode = mode;
-        document.getElementById('btn-series').className = mode === 'series' ? 'mode-btn active' : 'mode-btn inactive';
-        document.getElementById('btn-parallel').className = mode === 'parallel' ? 'mode-btn active' : 'mode-btn inactive';
-        
-        buildCircuit();
-    }
-
-    // 開始
-    init();
-
-</script>
+    resize();
+    rebuildCircuit();
+    animate();
+  </script>
 </body>
 </html>
