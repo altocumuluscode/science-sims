@@ -1,0 +1,722 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>電磁誘導と発電シミュレータ | 中学2年理科</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & Noto Sans JP -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;700;800&family=Noto+Sans+JP:wght@400;500;700;900&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0; height: 100%;
+      font-family: 'Inter', 'Noto Sans JP', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #0f172a; color: #f1f5f9;
+      overflow: hidden; user-select: none; -webkit-user-select: none;
+    }
+    input[type="range"].sci-slider {
+      -webkit-appearance: none; appearance: none;
+      width: 100%; height: 10px; border-radius: 9999px;
+      background: #334155; outline: none; cursor: pointer;
+    }
+    input[type="range"].sci-slider::-webkit-slider-thumb {
+      -webkit-appearance: none; appearance: none;
+      width: 24px; height: 24px; border-radius: 50%;
+      background: #38bdf8; border: 3px solid #0f172a;
+      box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.45), 0 2px 6px rgba(0,0,0,0.45);
+      cursor: pointer;
+    }
+    input[type="range"].sci-slider::-moz-range-thumb {
+      width: 24px; height: 24px; border-radius: 50%;
+      background: #38bdf8; border: 3px solid #0f172a; cursor: pointer;
+    }
+    .seg-btn.active, .toggle-btn.active {
+      background: rgba(56, 189, 248, 0.22);
+      border-color: #38bdf8; color: #e0f2fe;
+      box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.35);
+    }
+    canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+    .panel-scroll::-webkit-scrollbar { width: 6px; }
+    .panel-scroll::-webkit-scrollbar-thumb { background: #475569; border-radius: 999px; }
+  </style>
+</head>
+<body class="h-[100dvh] w-screen flex flex-col bg-[#0f172a] text-slate-100">
+
+  <!-- コンパクトヘッダー -->
+  <header class="shrink-0 bg-[#1e293b]/95 border-b border-slate-700 px-3 sm:px-4 py-2">
+    <div class="max-w-7xl mx-auto flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-amber-400 to-emerald-400 flex items-center justify-center shadow shrink-0">
+          <svg class="w-5 h-5 text-slate-950" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M13 2L3 14h7l-1 8 10-12h-7l1-8z"></path>
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-sm sm:text-base font-bold text-slate-100 leading-tight truncate">電磁誘導と発電シミュレータ</h1>
+          <p class="text-[11px] text-slate-400 leading-tight truncate">磁石をコイルに出し入れして、検流計の針とグラフの変化を調べよう</p>
+        </div>
+      </div>
+      <div class="hidden sm:flex items-center gap-1.5 text-[11px] shrink-0">
+        <span class="px-2 py-0.5 rounded bg-rose-500/20 border border-rose-500/40 text-rose-200 font-bold">N極（赤）</span>
+        <span class="px-2 py-0.5 rounded bg-sky-500/20 border border-sky-500/40 text-sky-200 font-bold">S極（青）</span>
+        <span class="px-2 py-0.5 rounded bg-amber-500/20 border border-amber-500/40 text-amber-200 font-bold">誘導電流（黄）</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- メイン -->
+  <main class="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden">
+    <!-- 観察キャンバス（装置＋検流計＋グラフ） -->
+    <section class="relative flex-1 min-h-[290px] bg-[#0b1222] overflow-hidden">
+      <canvas id="sim-canvas"></canvas>
+
+      <!-- 左上ガイド -->
+      <div id="state-badge" class="absolute top-2.5 left-2.5 pointer-events-none px-2.5 py-1.5 rounded-lg bg-[#1e293b]/90 border border-slate-700 text-[11px] sm:text-xs font-bold text-slate-100 backdrop-blur">
+        棒磁石を左右にドラッグしてコイルに出し入れしてみよう
+      </div>
+
+      <!-- 注釈 -->
+      <div class="absolute bottom-2 left-2.5 pointer-events-none text-[10px] sm:text-[11px] text-slate-400 bg-[#0f172a]/70 px-2 py-0.5 rounded">
+        ※見やすくするため磁力線・電流の向き・検流計の振れ幅はデフォルメされています。
+      </div>
+    </section>
+
+    <!-- 操作パネル -->
+    <aside class="panel-scroll shrink-0 lg:w-80 bg-[#1e293b] border-t lg:border-t-0 lg:border-l border-slate-700 p-3 overflow-y-auto flex flex-col gap-3 max-h-[42dvh] lg:max-h-none">
+
+      <!-- 動かし方 -->
+      <div>
+        <div class="text-xs font-bold text-slate-300 mb-1.5">磁石の動かし方</div>
+        <div class="grid grid-cols-2 gap-1.5">
+          <button id="mode-manual" class="seg-btn active px-2 py-2.5 rounded-lg border border-slate-600 bg-slate-800/70 text-xs font-bold text-slate-100 transition">手でドラッグ</button>
+          <button id="mode-auto" class="seg-btn px-2 py-2.5 rounded-lg border border-slate-600 bg-slate-800/70 text-xs font-bold text-slate-100 transition">自動で往復</button>
+        </div>
+      </div>
+
+      <!-- 自動速度 -->
+      <div id="auto-speed-wrap" class="hidden rounded-lg bg-slate-900/50 border border-slate-700/80 p-2.5">
+        <div class="flex items-center justify-between text-xs mb-1">
+          <span class="font-bold text-slate-300">動かす速さ（自動モード）</span>
+          <span id="val-speed" class="font-mono text-sky-300 font-bold">中</span>
+        </div>
+        <input id="slider-speed" type="range" min="0.5" max="2.6" step="0.1" value="1.3" class="sci-slider">
+      </div>
+
+      <!-- 誘導電流を大きくする条件 -->
+      <div class="rounded-lg bg-slate-900/50 border border-slate-700/80 p-2.5 flex flex-col gap-3">
+        <button id="btn-flip-mag" class="w-full py-2.5 px-3 rounded-lg border border-rose-500/60 bg-rose-500/15 hover:bg-rose-500/25 text-xs font-bold text-rose-100 active:scale-[0.98] transition">
+          磁石の向きを反転（現在：<span id="mag-face-text">右が N極</span>）
+        </button>
+
+        <div>
+          <div class="flex items-center justify-between text-xs mb-1">
+            <span class="font-bold text-slate-300">コイルの巻き数</span>
+            <span id="val-turns" class="font-mono text-sky-300 font-bold">中（6回）</span>
+          </div>
+          <input id="slider-turns" type="range" min="3" max="10" step="1" value="6" class="sci-slider">
+        </div>
+
+        <div>
+          <div class="flex items-center justify-between text-xs mb-1">
+            <span class="font-bold text-slate-300">磁石の強さ</span>
+            <span id="val-strength" class="font-mono text-sky-300 font-bold">中</span>
+          </div>
+          <input id="slider-strength" type="range" min="1" max="3" step="0.2" value="2" class="sci-slider">
+        </div>
+      </div>
+
+      <!-- 表示切替 -->
+      <div>
+        <div class="text-xs font-bold text-slate-300 mb-1.5">補助表示</div>
+        <div class="grid grid-cols-2 gap-1.5">
+          <button id="tog-lines" class="toggle-btn active px-2 py-2 rounded-lg border border-slate-600 bg-slate-800/70 text-xs font-bold text-slate-200 transition">磁石の磁力線</button>
+          <button id="tog-lenz" class="toggle-btn active px-2 py-2 rounded-lg border border-slate-600 bg-slate-800/70 text-xs font-bold text-slate-200 transition">妨げる磁極</button>
+        </div>
+      </div>
+
+      <!-- 観察のポイント -->
+      <div class="rounded-lg bg-sky-950/40 border border-sky-700/50 p-2.5 text-[11px] sm:text-xs leading-relaxed text-slate-200">
+        <div class="font-bold text-sky-300 mb-1">誘導電流が大きくなる3つの条件</div>
+        <ol class="list-decimal list-inside space-y-1 text-slate-300">
+          <li>磁石を<span class="text-white font-bold">速く</span>動かす</li>
+          <li>コイルの<span class="text-white font-bold">巻き数を増やす</span></li>
+          <li><span class="text-white font-bold">強い磁石</span>を使う</li>
+        </ol>
+        <p class="mt-2 text-slate-300">※磁石をコイルの中で<span class="text-amber-300 font-bold">止めているとき</span>は、磁界が変化しないので誘導電流は <span class="font-bold text-white">0</span> です。</p>
+      </div>
+
+      <button id="btn-clear-graph" class="mt-auto px-3 py-2 rounded-lg border border-slate-600 bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200 transition">
+        グラフをクリア
+      </button>
+    </aside>
+  </main>
+
+  <script>
+    // ===== キャンバスと状態 =====
+    const canvas = document.getElementById('sim-canvas');
+    const ctx = canvas.getContext('2d');
+
+    const state = {
+      autoMode: false,
+      autoSpeed: 1.3,
+      autoPhase: 0,
+      magFlip: false,    // false: 右端がN極（左からN極を近づける）, true: 右端がS極
+      turns: 6,
+      strength: 2.0,
+      showLines: true,
+      showLenz: true,
+
+      // 正規化座標: magnetX は -1.0（左の遠く）〜 +0.55（コイル中央〜やや奥）
+      magnetX: -0.78,
+      prevMagnetX: -0.78,
+      magnetVel: 0,
+      dragging: false,
+      dragOffsetX: 0,
+
+      current: 0,        // 平滑化後の誘導電流（-1..+1 付近）
+      smoothNeedle: 0,
+      coilMagPole: 0,    // +1: 左端N, -1: 左端S, 0: なし
+      history: new Array(220).fill(0),
+
+      w: 800,
+      h: 520,
+      dpr: 1
+    };
+
+    // レイアウト計算（画面サイズに応じて装置・検流計・グラフの配置を決める）
+    function getLayout() {
+      const w = state.w;
+      const h = state.h;
+      const graphH = Math.max(96, Math.min(138, h * 0.25));
+      const stageH = h - graphH - 18;
+      const coilCX = w * 0.62;
+      const coilCY = stageH * 0.56;
+      const coilW = Math.max(115, Math.min(185, w * 0.22));
+      const coilH = Math.max(76, Math.min(108, stageH * 0.34));
+      const magLen = Math.max(110, Math.min(168, w * 0.21));
+      const magH = Math.max(36, Math.min(48, coilH * 0.44));
+      const magMinX = w * 0.12;
+      const magMaxX = coilCX + coilW * 0.22;
+
+      const magScreenX = (normX) => {
+        const t = (normX - (-1.0)) / (0.6 - (-1.0));
+        return magMinX + t * (magMaxX - magMinX);
+      };
+      const screenToNormX = (sx) => {
+        const t = (sx - magMinX) / (magMaxX - magMinX);
+        return Math.max(-1.0, Math.min(0.6, -1.0 + t * 1.6));
+      };
+
+      const meterX = w * 0.85;
+      const meterY = Math.max(76, stageH * 0.28);
+      const meterR = Math.max(42, Math.min(62, Math.min(w, stageH) * 0.16));
+
+      return { w, h, graphH, stageH, coilCX, coilCY, coilW, coilH, magLen, magH, magScreenX, screenToNormX, meterX, meterY, meterR };
+    }
+
+    // ===== 描画 =====
+    function render() {
+      const L = getLayout();
+      ctx.save();
+      ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
+
+      // 背景
+      const bg = ctx.createRadialGradient(L.w * 0.5, L.stageH * 0.5, 40, L.w * 0.5, L.h * 0.5, Math.max(L.w, L.h) * 0.78);
+      bg.addColorStop(0, '#122038');
+      bg.addColorStop(1, '#09101d');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, L.w, L.h);
+
+      // 装置の中心軸ガイド
+      ctx.save();
+      ctx.setLineDash([6, 6]);
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.2)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(L.w * 0.05, L.coilCY);
+      ctx.lineTo(L.coilCX + L.coilW * 0.7, L.coilCY);
+      ctx.stroke();
+      ctx.restore();
+
+      const mx = L.magScreenX(state.magnetX);
+
+      // 1. コイルの後ろ側の巻き線
+      drawCoilHalf(L, 'back');
+
+      // 2. 磁石の磁力線（背面側にも少し掛かる）
+      if (state.showLines) {
+        drawMagnetLines(mx, L.coilCY, L.magLen, L.magH);
+      }
+
+      // 3. 棒磁石
+      drawBarMagnet(mx, L.coilCY, L.magLen, L.magH, state.magFlip);
+
+      // 4. コイルの前側の巻き線 + 電流の向き矢印
+      drawCoilHalf(L, 'front');
+
+      // 5. レンツの法則ガイド（コイル左端に現れる仮の磁極）
+      if (state.showLenz && Math.abs(state.smoothNeedle) > 0.06) {
+        drawCoilInducedPoles(L);
+      }
+
+      // 6. リード線と検流計
+      drawMeterAndWires(L);
+
+      // 7. 時間変化グラフ
+      drawGraph(L);
+
+      ctx.restore();
+    }
+
+    function drawMagnetLines(cx, cy, len, h) {
+      const rightIsN = !state.magFlip;
+      const hw = len / 2;
+      const rings = 3;
+      ctx.save();
+      ctx.strokeStyle = `rgba(56, 189, 248, ${(0.24 + state.strength * 0.14).toFixed(2)})`;
+      ctx.lineWidth = 1.5;
+
+      for (let i = 1; i <= rings; i++) {
+        const rx = hw + i * 28 * (0.7 + state.strength * 0.16);
+        const ry = h * 0.75 + i * 24 * (0.7 + state.strength * 0.16);
+        // 上ループ
+        ctx.beginPath();
+        ctx.ellipse(cx, cy - h * 0.25, rx, ry, 0, Math.PI, Math.PI * 2);
+        ctx.stroke();
+        // 下ループ
+        ctx.beginPath();
+        ctx.ellipse(cx, cy + h * 0.25, rx, ry, 0, 0, Math.PI);
+        ctx.stroke();
+        // 小さな向き矢印
+        const arrowX = cx;
+        const dir = rightIsN ? -1 : 1; // N(右) -> 上を回って S(左)
+        drawMiniArrow(arrowX, cy - h * 0.25 - ry, dir > 0 ? 0 : Math.PI, 'rgba(125, 211, 252, 0.85)');
+        drawMiniArrow(arrowX, cy + h * 0.25 + ry, dir > 0 ? 0 : Math.PI, 'rgba(125, 211, 252, 0.85)');
+      }
+      ctx.restore();
+    }
+
+    function drawMiniArrow(x, y, ang, color) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(ang);
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(5, 0); ctx.lineTo(-4, -3.5); ctx.lineTo(-4, 3.5);
+      ctx.closePath(); ctx.fill();
+      ctx.restore();
+    }
+
+    function drawBarMagnet(cx, cy, len, h, flip) {
+      const hw = len / 2;
+      const hh = h / 2;
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.shadowColor = 'rgba(0,0,0,0.45)';
+      ctx.shadowBlur = 12;
+      ctx.shadowOffsetY = 4;
+
+      const leftIsN = flip; // flip=false なら左S・右N（右からコイルに入るのはN極）
+      // 左半分
+      ctx.fillStyle = leftIsN ? '#e11d48' : '#0284c7';
+      roundRect(ctx, -hw, -hh, hw, h, 7, true, false);
+      ctx.fill();
+      // 右半分
+      ctx.fillStyle = leftIsN ? '#0284c7' : '#e11d48';
+      roundRect(ctx, 0, -hh, hw, h, 7, false, true);
+      ctx.fill();
+
+      ctx.shadowColor = 'transparent';
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = state.dragging ? '#facc15' : 'rgba(248, 250, 252, 0.8)';
+      roundRect(ctx, -hw, -hh, len, h, 7, true, true);
+      ctx.stroke();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = `900 ${Math.round(h * 0.56)}px Inter, "Noto Sans JP", sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(leftIsN ? 'N' : 'S', -hw * 0.5, 1);
+      ctx.fillText(leftIsN ? 'S' : 'N', hw * 0.5, 1);
+
+      // 手動モードのドラッグヒント
+      if (!state.autoMode) {
+        ctx.fillStyle = 'rgba(255,255,255,0.65)';
+        ctx.font = '700 11px "Noto Sans JP", sans-serif';
+        ctx.fillText('◀ ドラッグ ▶', 0, hh + 14);
+      }
+
+      ctx.restore();
+    }
+
+    function drawCoilHalf(L, part) {
+      const n = state.turns;
+      const left = L.coilCX - L.coilW / 2;
+      const step = L.coilW / n;
+      const ry = L.coilH / 2;
+      const rx = Math.max(9, step * 0.44);
+
+      // 後ろ側を描くときだけ半透明のボビン枠を描く
+      if (part === 'back') {
+        ctx.save();
+        ctx.fillStyle = 'rgba(30, 41, 59, 0.55)';
+        ctx.strokeStyle = 'rgba(100, 116, 139, 0.5)';
+        ctx.lineWidth = 1.5;
+        ctx.fillRect(left - 6, L.coilCY - ry + 4, L.coilW + 12, L.coilH - 8);
+        ctx.strokeRect(left - 6, L.coilCY - ry + 4, L.coilW + 12, L.coilH - 8);
+        ctx.restore();
+      }
+
+      ctx.save();
+      ctx.lineWidth = 6.5;
+      ctx.lineCap = 'round';
+      for (let i = 0; i < n; i++) {
+        const x = left + step * (i + 0.5);
+        ctx.beginPath();
+        if (part === 'back') {
+          ctx.strokeStyle = '#92400e';
+          ctx.ellipse(x, L.coilCY, rx, ry, 0, Math.PI * 0.5, Math.PI * 1.5);
+        } else {
+          ctx.strokeStyle = '#f59e0b';
+          ctx.ellipse(x, L.coilCY, rx, ry, 0, -Math.PI * 0.5, Math.PI * 0.5);
+        }
+        ctx.stroke();
+
+        // 前面に流れる誘導電流の向き矢印
+        if (part === 'front' && Math.abs(state.smoothNeedle) > 0.08 && (i % 2 === 0 || n <= 5)) {
+          const dirUp = state.smoothNeedle > 0;
+          const ax = x + rx;
+          const ay = L.coilCY;
+          drawMiniArrow(ax, ay, dirUp ? -Math.PI / 2 : Math.PI / 2, '#fef08a');
+        }
+      }
+      ctx.restore();
+    }
+
+    function drawCoilInducedPoles(L) {
+      const leftIsN = state.coilMagPole > 0;
+      const alpha = Math.min(0.95, 0.35 + Math.abs(state.smoothNeedle) * 0.65);
+      const drawBadge = (x, y, text, isN) => {
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = isN ? '#e11d48' : '#0284c7';
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(x, y, 16, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '900 15px Inter, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(text, x, y + 1);
+        ctx.restore();
+      };
+      drawBadge(L.coilCX - L.coilW / 2 - 2, L.coilCY - L.coilH / 2 - 14, leftIsN ? 'N' : 'S', leftIsN);
+      drawBadge(L.coilCX + L.coilW / 2 + 2, L.coilCY - L.coilH / 2 - 14, leftIsN ? 'S' : 'N', !leftIsN);
+    }
+
+    function drawMeterAndWires(L) {
+      // リード線（コイル右端から検流計へ）
+      const wx1 = L.coilCX - L.coilW * 0.36;
+      const wx2 = L.coilCX + L.coilW * 0.36;
+      const coilTop = L.coilCY - L.coilH / 2;
+      ctx.save();
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 3;
+      ctx.lineJoin = 'round';
+      // 左線
+      ctx.beginPath();
+      ctx.moveTo(wx1, coilTop);
+      ctx.lineTo(wx1, L.meterY + L.meterR + 14);
+      ctx.lineTo(L.meterX - L.meterR * 0.38, L.meterY + L.meterR + 14);
+      ctx.lineTo(L.meterX - L.meterR * 0.38, L.meterY + L.meterR * 0.72);
+      ctx.stroke();
+      // 右線
+      ctx.beginPath();
+      ctx.moveTo(wx2, coilTop);
+      ctx.lineTo(wx2, L.meterY + L.meterR + 24);
+      ctx.lineTo(L.meterX + L.meterR * 0.38, L.meterY + L.meterR + 24);
+      ctx.lineTo(L.meterX + L.meterR * 0.38, L.meterY + L.meterR * 0.72);
+      ctx.stroke();
+      ctx.restore();
+
+      // 検流計本体
+      const { meterX: mx, meterY: my, meterR: r } = L;
+      ctx.save();
+      ctx.translate(mx, my);
+      ctx.fillStyle = '#0f172a';
+      ctx.strokeStyle = Math.abs(state.smoothNeedle) > 0.15 ? '#facc15' : '#64748b';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // 目盛り弧
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(0, r * 0.25, r * 0.78, Math.PI * 1.22, Math.PI * 1.78);
+      ctx.stroke();
+
+      // 目盛りティック（- / 0 / +）
+      for (let i = -4; i <= 4; i++) {
+        const ang = -Math.PI / 2 + (i / 4) * 0.85;
+        const r1 = r * (i === 0 ? 0.64 : 0.7);
+        const r2 = r * 0.78;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(ang) * r1, r * 0.25 + Math.sin(ang) * r1);
+        ctx.lineTo(Math.cos(ang) * r2, r * 0.25 + Math.sin(ang) * r2);
+        ctx.strokeStyle = i === 0 ? '#38bdf8' : '#cbd5e1';
+        ctx.lineWidth = i === 0 ? 2.2 : 1.3;
+        ctx.stroke();
+      }
+
+      ctx.fillStyle = '#cbd5e1';
+      ctx.font = '800 11px Inter, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('0', 0, -r * 0.56);
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillText('－', -r * 0.58, -r * 0.22);
+      ctx.fillStyle = '#facc15';
+      ctx.fillText('＋', r * 0.58, -r * 0.22);
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '700 11px "Noto Sans JP", sans-serif';
+      ctx.fillText('検流計', 0, r * 0.56);
+
+      // 針
+      const clamped = Math.max(-1, Math.min(1, state.smoothNeedle));
+      const needleAng = -Math.PI / 2 + clamped * 0.88;
+      ctx.save();
+      ctx.translate(0, r * 0.25);
+      ctx.rotate(needleAng);
+      ctx.strokeStyle = '#f43f5e';
+      ctx.lineWidth = 3;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(r * 0.74, 0);
+      ctx.stroke();
+      ctx.restore();
+
+      // 中心ピン
+      ctx.beginPath();
+      ctx.arc(0, r * 0.25, 4.5, 0, Math.PI * 2);
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fill();
+
+      ctx.restore();
+    }
+
+    function drawGraph(L) {
+      const gx = 16;
+      const gy = L.stageH + 6;
+      const gw = L.w - 32;
+      const gh = L.graphH - 18;
+      const midY = gy + gh / 2;
+
+      ctx.save();
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 1.5;
+      roundRect(ctx, gx, gy, gw, gh, 10, true, true);
+      ctx.fill();
+      ctx.stroke();
+
+      // ゼロ基準線
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.4)';
+      ctx.lineWidth = 1.2;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.moveTo(gx + 10, midY);
+      ctx.lineTo(gx + gw - 10, midY);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // ラベル
+      ctx.fillStyle = '#cbd5e1';
+      ctx.font = '700 11px "Noto Sans JP", sans-serif';
+      ctx.fillText('誘導電流の時間変化（＋／－ と大きさ）', gx + 12, gy + 15);
+      ctx.fillStyle = '#64748b';
+      ctx.font = '700 10px Inter, sans-serif';
+      ctx.fillText('0', gx + 12, midY - 4);
+
+      // 波形
+      ctx.beginPath();
+      const len = state.history.length;
+      for (let i = 0; i < len; i++) {
+        const px = gx + 10 + (i / (len - 1)) * (gw - 20);
+        const val = Math.max(-1, Math.min(1, state.history[i]));
+        const py = midY - val * (gh * 0.36);
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = 2.4;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function roundRect(ctx, x, y, w, h, r, roundL, roundR) {
+      const rl = roundL ? r : 0;
+      const rr = roundR ? r : 0;
+      ctx.beginPath();
+      ctx.moveTo(x + rl, y);
+      ctx.lineTo(x + w - rr, y);
+      ctx.quadraticCurveTo(x + w, y, x + w, y + rr);
+      ctx.lineTo(x + w, y + h - rr);
+      ctx.quadraticCurveTo(x + w, y + h, x + w - rr, y + h);
+      ctx.lineTo(x + rl, y + h);
+      ctx.quadraticCurveTo(x, y + h, x, y + h - rl);
+      ctx.lineTo(x, y + rl);
+      ctx.quadraticCurveTo(x, y, x + rl, y);
+      ctx.closePath();
+    }
+
+    // ===== ドラッグ操作 =====
+    function getPointerPos(e) {
+      const rect = canvas.getBoundingClientRect();
+      return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+    }
+
+    canvas.addEventListener('pointerdown', (e) => {
+      if (state.autoMode) return;
+      const L = getLayout();
+      const pos = getPointerPos(e);
+      const mx = L.magScreenX(state.magnetX);
+      if (Math.abs(pos.x - mx) < L.magLen * 0.6 && Math.abs(pos.y - L.coilCY) < L.magH * 0.9) {
+        state.dragging = true;
+        state.dragOffsetX = pos.x - mx;
+        canvas.setPointerCapture(e.pointerId);
+      }
+    });
+
+    canvas.addEventListener('pointermove', (e) => {
+      if (!state.dragging || state.autoMode) return;
+      const L = getLayout();
+      const pos = getPointerPos(e);
+      state.magnetX = L.screenToNormX(pos.x - state.dragOffsetX);
+    });
+
+    const endDrag = () => { state.dragging = false; };
+    canvas.addEventListener('pointerup', endDrag);
+    canvas.addEventListener('pointercancel', endDrag);
+
+    // ===== UI イベント =====
+    document.getElementById('mode-manual').addEventListener('click', () => {
+      state.autoMode = false;
+      document.getElementById('mode-manual').classList.add('active');
+      document.getElementById('mode-auto').classList.remove('active');
+      document.getElementById('auto-speed-wrap').classList.add('hidden');
+    });
+    document.getElementById('mode-auto').addEventListener('click', () => {
+      state.autoMode = true;
+      document.getElementById('mode-auto').classList.add('active');
+      document.getElementById('mode-manual').classList.remove('active');
+      document.getElementById('auto-speed-wrap').classList.remove('hidden');
+    });
+    document.getElementById('slider-speed').addEventListener('input', (e) => {
+      const v = Number(e.target.value);
+      state.autoSpeed = v;
+      document.getElementById('val-speed').textContent = v < 1.0 ? 'ゆっくり' : v > 1.9 ? '速い' : '中';
+    });
+    document.getElementById('btn-flip-mag').addEventListener('click', () => {
+      state.magFlip = !state.magFlip;
+      document.getElementById('mag-face-text').textContent = state.magFlip ? '右が S極' : '右が N極';
+    });
+    document.getElementById('slider-turns').addEventListener('input', (e) => {
+      const v = Number(e.target.value);
+      state.turns = v;
+      const txt = v <= 4 ? '少' : v >= 8 ? '多' : '中';
+      document.getElementById('val-turns').textContent = `${txt}（${v}回）`;
+    });
+    document.getElementById('slider-strength').addEventListener('input', (e) => {
+      const v = Number(e.target.value);
+      state.strength = v;
+      document.getElementById('val-strength').textContent = v < 1.5 ? '弱' : v > 2.4 ? '強' : '中';
+    });
+    document.getElementById('tog-lines').addEventListener('click', (e) => {
+      state.showLines = !state.showLines;
+      e.currentTarget.classList.toggle('active', state.showLines);
+    });
+    document.getElementById('tog-lenz').addEventListener('click', (e) => {
+      state.showLenz = !state.showLenz;
+      e.currentTarget.classList.toggle('active', state.showLenz);
+    });
+    document.getElementById('btn-clear-graph').addEventListener('click', () => {
+      state.history.fill(0);
+    });
+
+    // ===== リサイズ =====
+    function resize() {
+      const rect = canvas.parentElement.getBoundingClientRect();
+      state.dpr = Math.min(window.devicePixelRatio || 1, 2);
+      state.w = Math.max(300, rect.width);
+      state.h = Math.max(260, rect.height);
+      canvas.width = Math.round(state.w * state.dpr);
+      canvas.height = Math.round(state.h * state.dpr);
+    }
+    window.addEventListener('resize', resize);
+
+    // ===== 物理更新 & メインループ =====
+    let lastTime = performance.now();
+    function tick(now) {
+      requestAnimationFrame(tick);
+      const dt = Math.min((now - lastTime) / 1000, 0.05);
+      lastTime = now;
+
+      if (state.autoMode) {
+        state.autoPhase += dt * state.autoSpeed * 2.1;
+        state.magnetX = -0.25 + Math.sin(state.autoPhase) * 0.66;
+      }
+
+      // 速度（dX/dt）
+      const vel = (state.magnetX - state.prevMagnetX) / Math.max(dt, 0.008);
+      state.prevMagnetX = state.magnetX;
+      state.magnetVel = vel;
+
+      // コイル入口に近いほど磁束変化率が高い（ガウス型の結合係数）
+      const distFromMouth = Math.abs(state.magnetX - 0.12);
+      const coupling = Math.exp(-(distFromMouth * distFromMouth) / 0.34);
+
+      // ファラデーの電磁誘導の法則の簡易モデル：e ∝ -N * B * v * coupling
+      const polarity = state.magFlip ? -1 : 1; // +1: 右端N極, -1: 右端S極
+      const rawEmf = polarity * vel * coupling * (state.turns / 6) * (state.strength / 2) * 0.62;
+
+      // 針を滑らかに追従
+      state.smoothNeedle += (rawEmf - state.smoothNeedle) * 0.28;
+      if (Math.abs(state.smoothNeedle) < 0.004) state.smoothNeedle = 0;
+
+      // コイル左端に現れる「変化を妨げる磁極」（レンツの法則）
+      // N極(polarity=+1)が近づく(vel>0) → 左端にN極(+1)
+      state.coilMagPole = (state.smoothNeedle >= 0 ? 1 : -1);
+
+      // グラフ履歴を更新
+      state.history.push(state.smoothNeedle);
+      if (state.history.length > 220) state.history.shift();
+
+      // 状態バッジ更新
+      const badge = document.getElementById('state-badge');
+      const faceName = state.magFlip ? 'S極' : 'N極';
+      if (Math.abs(state.smoothNeedle) < 0.05) {
+        badge.textContent = '止まっているため磁界は変化なし → 誘導電流は 0';
+      } else if (vel > 0.03) {
+        badge.textContent = `${faceName}が近づく → コイル左端に ${state.coilMagPole > 0 ? 'N極' : 'S極'} ができて妨げる`;
+      } else {
+        badge.textContent = `${faceName}が遠ざかる → コイル左端に ${state.coilMagPole > 0 ? 'N極' : 'S極'} ができて引き止める`;
+      }
+
+      render();
+    }
+
+    resize();
+    requestAnimationFrame(tick);
+  </script>
+</body>
+</html>

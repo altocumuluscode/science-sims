@@ -1,0 +1,856 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>導線とコイルの磁界シミュレータ | 中学2年理科</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & Noto Sans JP -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;700;800&family=Noto+Sans+JP:wght@400;500;700;900&display=swap" rel="stylesheet">
+  <!-- Three.js (r128) & OrbitControls -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0; height: 100%;
+      font-family: 'Inter', 'Noto Sans JP', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #0f172a; color: #f1f5f9;
+      overflow: hidden; user-select: none; -webkit-user-select: none;
+    }
+    input[type="range"].sci-slider {
+      -webkit-appearance: none; appearance: none;
+      width: 100%; height: 10px; border-radius: 9999px;
+      background: #334155; outline: none; cursor: pointer;
+    }
+    input[type="range"].sci-slider::-webkit-slider-thumb {
+      -webkit-appearance: none; appearance: none;
+      width: 24px; height: 24px; border-radius: 50%;
+      background: #38bdf8; border: 3px solid #0f172a;
+      box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.45), 0 2px 6px rgba(0,0,0,0.45);
+      cursor: pointer;
+    }
+    input[type="range"].sci-slider::-moz-range-thumb {
+      width: 24px; height: 24px; border-radius: 50%;
+      background: #38bdf8; border: 3px solid #0f172a; cursor: pointer;
+    }
+    .seg-btn.active, .toggle-btn.active {
+      background: rgba(56, 189, 248, 0.22);
+      border-color: #38bdf8; color: #e0f2fe;
+      box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.35);
+    }
+    canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+    .panel-scroll::-webkit-scrollbar { width: 6px; }
+    .panel-scroll::-webkit-scrollbar-thumb { background: #475569; border-radius: 999px; }
+  </style>
+</head>
+<body class="h-[100dvh] w-screen flex flex-col bg-[#0f172a] text-slate-100">
+
+  <!-- コンパクトヘッダー -->
+  <header class="shrink-0 bg-[#1e293b]/95 border-b border-slate-700 px-3 sm:px-4 py-2">
+    <div class="max-w-7xl mx-auto flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-amber-400 to-sky-500 flex items-center justify-center shadow shrink-0">
+          <svg class="w-5 h-5 text-slate-950" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 2v20"></path>
+            <path d="M5 12c0-2.2 3.1-4 7-4s7 1.8 7 4-3.1 4-7 4"></path>
+            <path d="M8 15l-3 1 1-3"></path>
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-sm sm:text-base font-bold text-slate-100 leading-tight truncate">導線とコイルの磁界シミュレータ</h1>
+          <p class="text-[11px] text-slate-400 leading-tight truncate">視点を回して「右ねじの法則」と方位磁針の向きを立体で確認しよう</p>
+        </div>
+      </div>
+      <div class="hidden sm:flex items-center gap-2 text-[11px] shrink-0">
+        <span class="px-2 py-0.5 rounded bg-amber-500/20 border border-amber-500/40 text-amber-200 font-bold">電流（黄）</span>
+        <span class="px-2 py-0.5 rounded bg-sky-500/20 border border-sky-500/40 text-sky-200 font-bold">磁界・磁力線（水色）</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- メイン -->
+  <main class="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden">
+    <!-- 3D領域 -->
+    <section id="canvas-wrap" class="relative flex-1 min-h-[280px] bg-[#0b1222] overflow-hidden">
+      <!-- 視点ボタン（左下ではなく左上オーバーレイ） -->
+      <div class="absolute top-2.5 left-2.5 z-10 flex flex-wrap gap-1.5">
+        <button data-view="iso" class="view-btn px-2.5 py-1.5 rounded-lg bg-[#1e293b]/85 border border-slate-600 hover:border-sky-400 text-[11px] sm:text-xs font-bold text-slate-100 backdrop-blur">斜め立体</button>
+        <button data-view="top" class="view-btn px-2.5 py-1.5 rounded-lg bg-[#1e293b]/85 border border-slate-600 hover:border-sky-400 text-[11px] sm:text-xs font-bold text-slate-100 backdrop-blur">上から</button>
+        <button data-view="front" class="view-btn px-2.5 py-1.5 rounded-lg bg-[#1e293b]/85 border border-slate-600 hover:border-sky-400 text-[11px] sm:text-xs font-bold text-slate-100 backdrop-blur">正面から</button>
+        <button data-view="side" class="view-btn px-2.5 py-1.5 rounded-lg bg-[#1e293b]/85 border border-slate-600 hover:border-sky-400 text-[11px] sm:text-xs font-bold text-slate-100 backdrop-blur">横から</button>
+      </div>
+
+      <!-- 状態表示バッジ -->
+      <div id="status-badge" class="absolute top-12 left-2.5 z-10 pointer-events-none px-2.5 py-1.5 rounded-lg bg-[#0f172a]/85 border border-slate-700 text-[11px] sm:text-xs text-slate-200 backdrop-blur"></div>
+
+      <!-- 注釈 -->
+      <div class="absolute bottom-2 left-2.5 z-10 pointer-events-none text-[10px] sm:text-[11px] text-slate-400 bg-[#0f172a]/70 px-2 py-0.5 rounded">
+        ※見やすくするため磁力線・方位磁針・導線の太さはデフォルメされています。ドラッグで回転、ピンチ/ホイールで拡大縮小できます。
+      </div>
+    </section>
+
+    <!-- 操作パネル -->
+    <aside class="panel-scroll shrink-0 lg:w-80 bg-[#1e293b] border-t lg:border-t-0 lg:border-l border-slate-700 p-3 overflow-y-auto flex flex-col gap-3 max-h-[42dvh] lg:max-h-none">
+
+      <!-- 装置タイプ -->
+      <div>
+        <div class="text-xs font-bold text-slate-300 mb-1.5">観察する回路</div>
+        <div class="grid grid-cols-2 gap-1.5">
+          <button id="mode-wire" class="seg-btn active px-2 py-2.5 rounded-lg border border-slate-600 bg-slate-800/70 text-xs font-bold text-slate-200 transition">まっすぐな導線</button>
+          <button id="mode-coil" class="seg-btn px-2 py-2.5 rounded-lg border border-slate-600 bg-slate-800/70 text-xs font-bold text-slate-200 transition">コイル</button>
+        </div>
+      </div>
+
+      <!-- 電流操作 -->
+      <div class="rounded-lg bg-slate-900/50 border border-slate-700/80 p-2.5 flex flex-col gap-2.5">
+        <button id="btn-flip-current" class="w-full px-3 py-2.5 rounded-lg border border-amber-500/60 bg-amber-500/15 hover:bg-amber-500/25 text-xs font-bold text-amber-100 active:scale-[0.98] transition">
+          電流の向きを反転
+        </button>
+
+        <div>
+          <div class="flex items-center justify-between text-xs mb-1">
+            <span class="font-bold text-slate-300">電流の大きさ</span>
+            <span id="val-current" class="font-mono text-amber-300 font-bold">中</span>
+          </div>
+          <input id="slider-current" type="range" min="0" max="3" step="0.1" value="2" class="sci-slider">
+        </div>
+
+        <div id="coil-turns-wrap" class="hidden">
+          <div class="flex items-center justify-between text-xs mb-1">
+            <span class="font-bold text-slate-300">コイルの巻き数</span>
+            <span id="val-turns" class="font-mono text-sky-300 font-bold">6 回</span>
+          </div>
+          <input id="slider-turns" type="range" min="3" max="9" step="1" value="6" class="sci-slider">
+        </div>
+      </div>
+
+      <!-- 表示切替 -->
+      <div>
+        <div class="text-xs font-bold text-slate-300 mb-1.5">表示の切り替え</div>
+        <div class="grid grid-cols-2 gap-1.5">
+          <button id="tog-lines" class="toggle-btn active px-2 py-2 rounded-lg border border-slate-600 bg-slate-800/70 text-xs font-bold text-slate-200 transition">磁力線</button>
+          <button id="tog-flow" class="toggle-btn active px-2 py-2 rounded-lg border border-slate-600 bg-slate-800/70 text-xs font-bold text-slate-200 transition">電流の矢印</button>
+          <button id="tog-compass" class="toggle-btn active px-2 py-2 rounded-lg border border-slate-600 bg-slate-800/70 text-xs font-bold text-slate-200 transition">方位磁針</button>
+          <button id="tog-poles" class="toggle-btn active px-2 py-2 rounded-lg border border-slate-600 bg-slate-800/70 text-xs font-bold text-slate-200 transition">右ねじガイド</button>
+        </div>
+      </div>
+
+      <!-- 観察のポイント -->
+      <div id="hint-box" class="rounded-lg bg-sky-950/40 border border-sky-700/50 p-2.5 text-[11px] sm:text-xs leading-relaxed text-slate-200"></div>
+    </aside>
+  </main>
+
+  <script>
+    // ===== Three.js 基本セットアップ =====
+    const wrap = document.getElementById('canvas-wrap');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color('#0b1222');
+
+    const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 100);
+    camera.position.set(6.2, 4.8, 7.6);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    wrap.appendChild(renderer.domElement);
+
+    const controls = new THREE.OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.08;
+    controls.minDistance = 4;
+    controls.maxDistance = 18;
+    controls.target.set(0, 0, 0);
+
+    // ライティング
+    scene.add(new THREE.AmbientLight(0xffffff, 0.65));
+    const dirLight1 = new THREE.DirectionalLight(0xffffff, 0.85);
+    dirLight1.position.set(6, 10, 7);
+    scene.add(dirLight1);
+    const dirLight2 = new THREE.DirectionalLight(0x93c5fd, 0.35);
+    dirLight2.position.set(-6, -4, -6);
+    scene.add(dirLight2);
+
+    // グループ分け
+    const wireGroup = new THREE.Group();
+    const coilGroup = new THREE.Group();
+    scene.add(wireGroup);
+    scene.add(coilGroup);
+
+    // ===== 状態 =====
+    const state = {
+      mode: 'wire',        // 'wire' | 'coil'
+      currentDir: 1,       // +1: 上向き(導線) / 右がN極(コイル) , -1: 逆
+      currentMag: 2.0,     // 0〜3
+      turns: 6,
+      showLines: true,
+      showFlow: true,
+      showCompass: true,
+      showGuide: true
+    };
+
+    // 動的な要素の参照配列
+    let wireArrows = [];
+    let wireFieldRingGroups = [];
+    let wireCompasses = [];
+    let wireGuideGroup = null;
+    let wireLinesGroup = null;
+    let wireCompassGroup = null;
+    let wireFlowGroup = null;
+
+    let coilArrows = [];
+    let coilLinesGroup = null;
+    let coilCompassGroup = null;
+    let coilFlowGroup = null;
+    let coilGuideGroup = null;
+    let coilCompasses = [];
+    let coilPoleSprites = [];
+
+    // 高解像度・自動幅のテキストラベルスプライト生成（にじみ・引き伸ばし防止）
+    function makeLabelSprite(text, bgColor, textColor = '#ffffff', heightWorld = 0.56) {
+      const fontSize = 56;
+      const font = `700 ${fontSize}px Inter, "Noto Sans JP", sans-serif`;
+      const padX = 36;
+      const padY = 22;
+
+      const c = document.createElement('canvas');
+      const measureCtx = c.getContext('2d');
+      measureCtx.font = font;
+      const textWidth = Math.ceil(measureCtx.measureText(text).width);
+
+      // 高解像度テクスチャサイズ（文字長に合わせて伸縮なし）
+      const canvasW = Math.max(128, textWidth + padX * 2);
+      const canvasH = fontSize + padY * 2;
+      c.width = canvasW;
+      c.height = canvasH;
+
+      const g = c.getContext('2d');
+      g.clearRect(0, 0, canvasW, canvasH);
+      g.fillStyle = bgColor;
+      g.beginPath();
+      g.roundRect(6, 6, canvasW - 12, canvasH - 12, 22);
+      g.fill();
+      g.strokeStyle = 'rgba(255,255,255,0.75)';
+      g.lineWidth = 5;
+      g.stroke();
+
+      g.fillStyle = textColor;
+      g.font = font;
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillText(text, canvasW / 2, canvasH / 2 + 2);
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.minFilter = THREE.LinearFilter;
+      tex.magFilter = THREE.LinearFilter;
+      tex.generateMipmaps = false;
+
+      const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
+      const sp = new THREE.Sprite(mat);
+      const aspect = canvasW / canvasH;
+      sp.scale.set(heightWorld * aspect, heightWorld, 1);
+      return sp;
+    }
+
+    // 3D方位磁針を生成（赤=+X方向を向く針）
+    function createCompass3D(scale = 1) {
+      const g = new THREE.Group();
+      const bodyMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.4, metalness: 0.3 });
+      const rimMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.35, metalness: 0.6 });
+
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(0.42 * scale, 0.44 * scale, 0.08 * scale, 24), rimMat);
+      g.add(base);
+      const face = new THREE.Mesh(new THREE.CylinderGeometry(0.37 * scale, 0.37 * scale, 0.09 * scale, 24), bodyMat);
+      face.position.y = 0.01 * scale;
+      g.add(face);
+
+      // 回転する針グループ（ローカル +Z をN極に揃えるため回転しやすいように構築）
+      const needle = new THREE.Group();
+      needle.position.y = 0.09 * scale;
+
+      const coneGeo = new THREE.ConeGeometry(0.11 * scale, 0.33 * scale, 4);
+      coneGeo.rotateX(Math.PI / 2);
+      const nNeedle = new THREE.Mesh(coneGeo, new THREE.MeshStandardMaterial({ color: 0xf43f5e, emissive: 0x4c0519, roughness: 0.3 }));
+      nNeedle.position.z = 0.165 * scale;
+      needle.add(nNeedle);
+
+      const sGeo = new THREE.ConeGeometry(0.11 * scale, 0.33 * scale, 4);
+      sGeo.rotateX(-Math.PI / 2);
+      const sNeedle = new THREE.Mesh(sGeo, new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.3 }));
+      sNeedle.position.z = -0.165 * scale;
+      needle.add(sNeedle);
+
+      const pin = new THREE.Mesh(new THREE.SphereGeometry(0.055 * scale, 12, 12), new THREE.MeshStandardMaterial({ color: 0xfacc15 }));
+      needle.add(pin);
+
+      g.add(needle);
+      g.userData.needle = needle;
+      return g;
+    }
+
+    // 矢印コーンのメッシュ生成（向きは +Y が基準）
+    function createArrowCone(radius, height, color) {
+      const mat = new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.25, roughness: 0.3 });
+      return new THREE.Mesh(new THREE.ConeGeometry(radius, height, 12), mat);
+    }
+
+    // ===== 1. まっすぐな導線シーンの構築 =====
+    function buildStraightWire() {
+      // 観察板（半透明アクリル板）
+      const board = new THREE.Mesh(
+        new THREE.BoxGeometry(6.8, 0.12, 6.8),
+        new THREE.MeshStandardMaterial({ color: 0x1e293b, transparent: true, opacity: 0.72, roughness: 0.5 })
+      );
+      board.position.y = -0.06;
+      wireGroup.add(board);
+
+      const boardEdge = new THREE.LineSegments(
+        new THREE.EdgesGeometry(new THREE.BoxGeometry(6.8, 0.12, 6.8)),
+        new THREE.LineBasicMaterial({ color: 0x475569 })
+      );
+      boardEdge.position.y = -0.06;
+      wireGroup.add(boardEdge);
+
+      // 導線本体（銅色シリンダー）
+      const wire = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.16, 0.16, 6.2, 24),
+        new THREE.MeshStandardMaterial({ color: 0xd97706, metalness: 0.65, roughness: 0.28 })
+      );
+      wireGroup.add(wire);
+
+      // 電流の向き矢印グループ（電流の大きさに応じて表示する数が変わるよう最大12個用意）
+      wireFlowGroup = new THREE.Group();
+      wireArrows = [];
+      const MAX_WIRE_ARROWS = 12;
+      for (let i = 0; i < MAX_WIRE_ARROWS; i++) {
+        const cone = createArrowCone(0.24, 0.42, 0xfacc15);
+        wireFlowGroup.add(cone);
+        wireArrows.push({ mesh: cone, phase: i / MAX_WIRE_ARROWS });
+      }
+      wireGroup.add(wireFlowGroup);
+
+      // 同心円状の磁力線グループ（電流の大きさに応じて線と線の間隔が連続的に変わる）
+      wireLinesGroup = new THREE.Group();
+      wireFieldRingGroups = [];
+      const ringArrowCounts = [4, 4, 6, 6, 8, 8];
+      const wireRingMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.86 });
+      const unitTorusGeo = new THREE.TorusGeometry(1, 0.018, 12, 72);
+      ringArrowCounts.forEach((arrowCount, idx) => {
+        const ringG = new THREE.Group();
+        ringG.position.y = 0.08;
+        const torus = new THREE.Mesh(unitTorusGeo, wireRingMat);
+        torus.rotation.x = Math.PI / 2;
+        ringG.add(torus);
+
+        // リング上の向き矢印
+        const cones = [];
+        for (let k = 0; k < arrowCount; k++) {
+          const ang = (k / arrowCount) * Math.PI * 2;
+          const c = createArrowCone(0.105, 0.26, 0x7dd3fc);
+          ringG.add(c);
+          cones.push({ mesh: c, baseAngle: ang, radius: 1 });
+        }
+        ringG.userData = { cones, torus, radius: 1, index: idx };
+        wireLinesGroup.add(ringG);
+        wireFieldRingGroups.push(ringG);
+      });
+      wireGroup.add(wireLinesGroup);
+
+      // 方位磁針グループ（4方向に2段）
+      wireCompassGroup = new THREE.Group();
+      wireCompasses = [];
+      const compassPos = [
+        [0, 1.58], [1.58, 0], [0, -1.58], [-1.58, 0],
+        [1.8, 1.8], [-1.8, 1.8], [-1.8, -1.8], [1.8, -1.8]
+      ];
+      compassPos.forEach(([x, z]) => {
+        const cp = createCompass3D(0.88);
+        cp.position.set(x, 0.05, z);
+        wireCompassGroup.add(cp);
+        wireCompasses.push({ group: cp, x, z });
+      });
+      wireGroup.add(wireCompassGroup);
+
+      // 右ねじガイド（回転方向と親指方向を示すラベル）
+      wireGuideGroup = new THREE.Group();
+      const thumbLabel = makeLabelSprite('電流の向き', 'rgba(217, 119, 6, 0.92)', '#fff', 0.56);
+      thumbLabel.position.set(1.15, 2.55, 0);
+      thumbLabel.name = 'currentLabel';
+      wireGuideGroup.add(thumbLabel);
+
+      const dirLabel = makeLabelSprite('上から見て 反時計回り', 'rgba(2, 132, 199, 0.92)', '#fff', 0.52);
+      dirLabel.position.set(0, 0.95, 2.7);
+      dirLabel.name = 'magDirLabel';
+      wireGuideGroup.add(dirLabel);
+
+      wireGroup.add(wireGuideGroup);
+    }
+
+    // ===== 2. コイルシーンの構築（巻き数変更時に再構築） =====
+    function clearGroup(g) {
+      while (g.children.length > 0) {
+        g.remove(g.children[0]);
+      }
+    }
+
+    function buildCoil() {
+      clearGroup(coilGroup);
+      coilArrows = [];
+      coilCompasses = [];
+      coilPoleSprites = [];
+
+      const turns = state.turns;
+      const radius = 1.45;
+      const length = 5.0;
+
+      // 水平観察板（コイルの中心を通る断面）
+      const board = new THREE.Mesh(
+        new THREE.BoxGeometry(8.6, 0.08, 5.4),
+        new THREE.MeshStandardMaterial({ color: 0x1e293b, transparent: true, opacity: 0.55, roughness: 0.5 })
+      );
+      board.position.y = -0.04;
+      coilGroup.add(board);
+
+      // ヘリカル（らせん）コイル曲線
+      // θ が増えると +X 方向へ進み、上側(y=+R)では +Z (手前) へ流れる → 内部磁界は +X（右がN極）
+      class HelixCurve extends THREE.Curve {
+        getPoint(t) {
+          const x = -length / 2 + t * length;
+          const ang = t * turns * Math.PI * 2;
+          return new THREE.Vector3(x, radius * Math.cos(ang), radius * Math.sin(ang));
+        }
+      }
+      const curve = new HelixCurve();
+      const tubeGeo = new THREE.TubeGeometry(curve, turns * 36, 0.11, 14, false);
+      const coilMesh = new THREE.Mesh(
+        tubeGeo,
+        new THREE.MeshStandardMaterial({ color: 0xd97706, metalness: 0.65, roughness: 0.28 })
+      );
+      coilGroup.add(coilMesh);
+
+      // 電流の矢印（コイル上を走る：電流の大きさに応じて数が増えるよう余裕をもって生成）
+      coilFlowGroup = new THREE.Group();
+      const maxCoilArrows = Math.max(18, turns * 6);
+      for (let i = 0; i < maxCoilArrows; i++) {
+        const cone = createArrowCone(0.18, 0.32, 0xfacc15);
+        coilFlowGroup.add(cone);
+        coilArrows.push({ mesh: cone, phase: i / maxCoilArrows, curve });
+      }
+      coilGroup.add(coilFlowGroup);
+
+      // コイルの磁力線（電流・巻き数に応じて本数＝密度が変わる）
+      coilLinesGroup = new THREE.Group();
+      const lineMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.84 });
+
+      // 内部を真っ直ぐ通る中心線
+      const makeLineTube = (pts, mat = lineMat, rad = 0.034) => {
+        const c = new THREE.CatmullRomCurve3(pts);
+        const m = new THREE.Mesh(new THREE.TubeGeometry(c, 56, rad, 8, false), mat);
+        coilLinesGroup.add(m);
+        // 矢印コーン
+        const pMid = c.getPoint(0.5);
+        const tMid = c.getTangent(0.5);
+        const cone = createArrowCone(0.095, 0.24, 0x7dd3fc);
+        cone.position.copy(pMid);
+        cone.userData = { tangent: tMid.clone(), basePos: pMid.clone(), curve: c };
+        coilLinesGroup.add(cone);
+        return cone;
+      };
+
+      coilGroup.userData.fieldCones = [];
+      coilGroup.userData.loopGroups = [];
+      // 中心線
+      coilGroup.userData.fieldCones.push(
+        makeLineTube([new THREE.Vector3(-4.0, 0.05, 0), new THREE.Vector3(0, 0.05, 0), new THREE.Vector3(4.0, 0.05, 0)], lineMat, 0.04)
+      );
+
+      // 外側へ戻るループ磁力線（level 1: 弱でも表示, 2: 中以上, 3: 強/多巻きで追加表示）
+      const loops = [
+        { rx: 3.3, ry: 2.35, plane: 'xy', sign: 1, level: 1 },
+        { rx: 3.3, ry: 2.35, plane: 'xy', sign: -1, level: 1 },
+        { rx: 3.4, ry: 2.45, plane: 'xz', sign: 1, level: 2 },
+        { rx: 3.4, ry: 2.45, plane: 'xz', sign: -1, level: 2 },
+        { rx: 2.95, ry: 1.75, plane: 'xy', sign: 1, level: 3 },
+        { rx: 2.95, ry: 1.75, plane: 'xy', sign: -1, level: 3 },
+        { rx: 3.05, ry: 1.85, plane: 'xz', sign: 1, level: 3 },
+        { rx: 3.05, ry: 1.85, plane: 'xz', sign: -1, level: 3 }
+      ];
+      loops.forEach(lp => {
+        const lg = new THREE.Group();
+        lg.userData.level = lp.level;
+        const pts = [];
+        for (let i = 0; i <= 24; i++) {
+          const u = (i / 24) * Math.PI * 2;
+          const x = Math.cos(u) * lp.rx;
+          const off = (Math.sin(u) * 0.5 + 0.5) * lp.ry * lp.sign + 0.1 * lp.sign;
+          if (lp.plane === 'xy') {
+            pts.push(new THREE.Vector3(x, off, 0));
+          } else {
+            pts.push(new THREE.Vector3(x, 0.05, off));
+          }
+        }
+        const c = new THREE.CatmullRomCurve3(pts, true);
+        lg.add(new THREE.Mesh(new THREE.TubeGeometry(c, 64, 0.028, 8, true), lineMat));
+        const cone = createArrowCone(0.095, 0.24, 0x7dd3fc);
+        lg.add(cone);
+        coilLinesGroup.add(lg);
+        coilGroup.userData.loopGroups.push(lg);
+        coilGroup.userData.fieldCones.push({ mesh: cone, curve: c, u: 0.25 });
+      });
+      coilGroup.add(coilLinesGroup);
+
+      // 方位磁針（コイルの内側・左右・外側）
+      coilCompassGroup = new THREE.Group();
+      const cPositions = [
+        { x: 0, z: 0, inside: true },
+        { x: -1.4, z: 0, inside: true },
+        { x: 1.4, z: 0, inside: true },
+        { x: -3.2, z: 0, inside: false },
+        { x: 3.2, z: 0, inside: false },
+        { x: 0, z: 2.2, outsideSide: true },
+        { x: 0, z: -2.2, outsideSide: true }
+      ];
+      cPositions.forEach(p => {
+        const cp = createCompass3D(0.78);
+        cp.position.set(p.x, 0.05, p.z);
+        coilCompassGroup.add(cp);
+        coilCompasses.push({ group: cp, ...p });
+      });
+      coilGroup.add(coilCompassGroup);
+
+      // 右ねじガイド（N極・S極ラベル）
+      coilGuideGroup = new THREE.Group();
+      const rightLabel = makeLabelSprite('N極', 'rgba(225, 29, 72, 0.92)', '#fff', 0.68);
+      rightLabel.position.set(3.5, 1.35, 0);
+      const leftLabel = makeLabelSprite('S極', 'rgba(2, 132, 199, 0.92)', '#fff', 0.68);
+      leftLabel.position.set(-3.5, 1.35, 0);
+      coilGuideGroup.add(rightLabel, leftLabel);
+      coilPoleSprites = [rightLabel, leftLabel];
+      coilGroup.add(coilGuideGroup);
+
+      syncVisuals();
+    }
+
+    // 状態に応じて表示・向き・解説を更新
+    function syncVisuals() {
+      const isWire = state.mode === 'wire';
+      wireGroup.visible = isWire;
+      coilGroup.visible = !isWire;
+
+      document.getElementById('mode-wire').classList.toggle('active', isWire);
+      document.getElementById('mode-coil').classList.toggle('active', !isWire);
+      document.getElementById('coil-turns-wrap').classList.toggle('hidden', isWire);
+
+      // 強度表示
+      const m = state.currentMag;
+      document.getElementById('val-current').textContent = m === 0 ? '0（オフ）' : m < 1.2 ? '弱' : m > 2.2 ? '強' : '中';
+
+      // 表示トグル反映
+      if (wireLinesGroup) wireLinesGroup.visible = state.showLines && m > 0.01;
+      if (wireFlowGroup) wireFlowGroup.visible = state.showFlow && m > 0.01;
+      if (wireCompassGroup) wireCompassGroup.visible = state.showCompass;
+      if (wireGuideGroup) wireGuideGroup.visible = state.showGuide && m > 0.01;
+
+      if (coilLinesGroup) coilLinesGroup.visible = state.showLines && m > 0.01;
+      if (coilFlowGroup) coilFlowGroup.visible = state.showFlow && m > 0.01;
+      if (coilCompassGroup) coilCompassGroup.visible = state.showCompass;
+      if (coilGuideGroup) coilGuideGroup.visible = state.showGuide && m > 0.01;
+
+      // 電流の大きさに応じて、速度ではなく「電流の矢印の数（密度）」を等間隔で増減する
+      if (wireArrows.length > 0) {
+        const activeWireCount = m > 0.01 ? Math.max(2, Math.min(wireArrows.length, Math.round(1.5 + m * 3.5))) : 0;
+        wireArrows.forEach((a, idx) => {
+          a.mesh.visible = idx < activeWireCount;
+          if (idx < activeWireCount) {
+            a.phase = idx / activeWireCount;
+          }
+        });
+      }
+
+      if (coilArrows.length > 0) {
+        const activeCoilCount = m > 0.01
+          ? Math.max(4, Math.min(coilArrows.length, Math.round(state.turns * (0.8 + m * 1.65))))
+          : 0;
+        coilArrows.forEach((a, idx) => {
+          a.mesh.visible = idx < activeCoilCount;
+          if (idx < activeCoilCount) {
+            a.phase = idx / activeCoilCount;
+          }
+        });
+      }
+
+      // 電流の大きさに応じて、まっすぐな導線の磁力線の間隔が連続的に変化する
+      // 弱いほど線と線の間隔が広がり、強いほど導線付近へ寄って密になる
+      const maxBoardR = 3.22;
+      if (m > 0.01) {
+        const strengthFactor = Math.max(0.18, m / 2.2); // 弱: ~0.2〜0.5, 中: ~0.9, 強: ~1.36
+        const baseStep = 0.72 / Math.pow(strengthFactor, 0.62); // 弱で広く、強で狭い
+        wireFieldRingGroups.forEach((rg, idx) => {
+          // 外側に行くほどわずかに間隔が広がる（1/rの磁界の性質を反映）
+          const r = 0.48 + baseStep * (idx * 0.88 + 0.12 * idx * idx);
+          const visible = r <= maxBoardR;
+          rg.visible = visible;
+          if (visible) {
+            rg.userData.radius = r;
+            rg.userData.torus.scale.set(r, r, Math.max(0.9, 1.8 / r));
+            rg.userData.cones.forEach((c) => {
+              c.radius = r;
+            });
+          }
+        });
+      } else {
+        wireFieldRingGroups.forEach((rg) => { rg.visible = false; });
+      }
+
+      const coilDensityScore = m * (state.turns / 6);
+      const coilLoops = coilGroup.userData.loopGroups || [];
+      coilLoops.forEach((lg) => {
+        const lv = lg.userData.level;
+        if (coilDensityScore < 1.1) {
+          lg.visible = (lv === 1);
+        } else if (coilDensityScore < 2.2) {
+          lg.visible = (lv <= 2);
+        } else {
+          lg.visible = true;
+        }
+      });
+
+      // 導線ラベル更新
+      if (wireGuideGroup) {
+        const magLbl = wireGuideGroup.getObjectByName('magDirLabel');
+        if (magLbl) {
+          wireGuideGroup.remove(magLbl);
+          const newLbl = makeLabelSprite(
+            state.currentDir > 0 ? '上から見て 反時計回り' : '上から見て 時計回り',
+            'rgba(2, 132, 199, 0.92)', '#fff', 0.52
+          );
+          newLbl.position.set(0, 0.95, 2.7);
+          newLbl.name = 'magDirLabel';
+          wireGuideGroup.add(newLbl);
+        }
+        const curLbl = wireGuideGroup.getObjectByName('currentLabel');
+        if (curLbl) {
+          curLbl.position.set(1.15, state.currentDir > 0 ? 2.55 : -2.35, 0);
+        }
+      }
+
+      // コイルのN極/S極ラベル更新
+      if (coilGuideGroup && coilPoleSprites.length === 2) {
+        const rightIsN = state.currentDir > 0;
+        coilPoleSprites[0].position.set(rightIsN ? 3.45 : -3.45, 1.45, 0); // N極スプライト
+        coilPoleSprites[1].position.set(rightIsN ? -3.45 : 3.45, 1.45, 0); // S極スプライト
+      }
+
+      // 方位磁針の向き更新（直線導線）
+      wireCompasses.forEach(c => {
+        let ang;
+        if (m < 0.05) {
+          ang = Math.PI; // 電流0のときは仮の基準向き（奥 = 北）
+        } else {
+          // I × r で計算：I=(0, dir, 0), r=(x, 0, z) -> B = (dir*z, 0, -dir*x)
+          const bx = state.currentDir * c.z;
+          const bz = -state.currentDir * c.x;
+          ang = Math.atan2(bx, bz);
+        }
+        c.group.userData.needle.rotation.y = ang;
+      });
+
+      // 方位磁針の向き更新（コイル）
+      coilCompasses.forEach(c => {
+        let ang;
+        if (m < 0.05) {
+          ang = Math.PI;
+        } else if (c.outsideSide) {
+          // コイルの横（外側）では内部と逆向き
+          ang = state.currentDir > 0 ? -Math.PI / 2 : Math.PI / 2;
+        } else {
+          // 内部および両端付近は内部磁界の向き（+X または -X）
+          ang = state.currentDir > 0 ? Math.PI / 2 : -Math.PI / 2;
+        }
+        c.group.userData.needle.rotation.y = ang;
+      });
+
+      // バッジと解説テキスト
+      const badge = document.getElementById('status-badge');
+      const hint = document.getElementById('hint-box');
+      if (m < 0.05) {
+        badge.textContent = '電流：0（磁界なし）';
+        hint.innerHTML = '<div class="font-bold text-sky-300 mb-1">観察のポイント</div>スライダーを上げて電流を流してみましょう。電流が流れたときだけ磁界が発生します。';
+      } else if (isWire) {
+        const dirText = state.currentDir > 0 ? '下 → 上（親指が上）' : '上 → 下（親指が下）';
+        const rotText = state.currentDir > 0 ? '反時計回り' : '時計回り';
+        badge.innerHTML = `電流：<span class="text-amber-300 font-bold">${dirText}</span> ／ 上から見た磁界：<span class="text-sky-300 font-bold">${rotText}</span>`;
+        hint.innerHTML = `
+          <div class="font-bold text-sky-300 mb-1">観察のポイント（まっすぐな導線）</div>
+          <ul class="list-disc list-inside space-y-1 text-slate-300">
+            <li><span class="text-white font-bold">「上から」</span>視点に切り替えると、同心円と方位磁針の向きが一目でわかります。</li>
+            <li>右ねじを進める向き（右手の親指）が<span class="text-amber-300 font-bold">電流</span>、回る向きが<span class="text-sky-300 font-bold">磁界</span>です。</li>
+          </ul>`;
+      } else {
+        const poleText = state.currentDir > 0 ? '右端が N極 ／ 左端が S極' : '左端が N極 ／ 右端が S極';
+        badge.innerHTML = `コイルの磁極：<span class="text-rose-300 font-bold">${poleText}</span>（巻き数 ${state.turns} 回）`;
+        hint.innerHTML = `
+          <div class="font-bold text-sky-300 mb-1">観察のポイント（コイル）</div>
+          <ul class="list-disc list-inside space-y-1 text-slate-300">
+            <li>コイルの<span class="text-white font-bold">内側</span>と<span class="text-white font-bold">外側</span>で、方位磁針の向きが逆になります。</li>
+            <li>電流を大きくする・巻き数を増やすと磁界が強くなります。</li>
+          </ul>`;
+      }
+    }
+
+    // ===== カメラ視点プリセット =====
+    let cameraTargetPos = null;
+    function setCameraView(preset) {
+      if (preset === 'iso') {
+        cameraTargetPos = state.mode === 'wire' ? new THREE.Vector3(6.2, 4.8, 7.6) : new THREE.Vector3(5.6, 4.2, 8.2);
+      } else if (preset === 'top') {
+        cameraTargetPos = new THREE.Vector3(0.01, 10.5, 0.01);
+      } else if (preset === 'front') {
+        cameraTargetPos = new THREE.Vector3(0, 1.2, 9.8);
+      } else if (preset === 'side') {
+        cameraTargetPos = new THREE.Vector3(9.8, 1.2, 0);
+      }
+    }
+
+    document.querySelectorAll('.view-btn').forEach(btn => {
+      btn.addEventListener('click', () => setCameraView(btn.dataset.view));
+    });
+
+    // ===== UI イベント =====
+    document.getElementById('mode-wire').addEventListener('click', () => {
+      state.mode = 'wire';
+      syncVisuals();
+      setCameraView('iso');
+    });
+    document.getElementById('mode-coil').addEventListener('click', () => {
+      state.mode = 'coil';
+      syncVisuals();
+      setCameraView('iso');
+    });
+    document.getElementById('btn-flip-current').addEventListener('click', () => {
+      state.currentDir *= -1;
+      syncVisuals();
+    });
+    document.getElementById('slider-current').addEventListener('input', (e) => {
+      state.currentMag = Number(e.target.value);
+      syncVisuals();
+    });
+    document.getElementById('slider-turns').addEventListener('input', (e) => {
+      state.turns = Number(e.target.value);
+      document.getElementById('val-turns').textContent = `${state.turns} 回`;
+      buildCoil();
+    });
+
+    const bindToggle = (id, key) => {
+      const btn = document.getElementById(id);
+      btn.addEventListener('click', () => {
+        state[key] = !state[key];
+        btn.classList.toggle('active', state[key]);
+        syncVisuals();
+      });
+    };
+    bindToggle('tog-lines', 'showLines');
+    bindToggle('tog-flow', 'showFlow');
+    bindToggle('tog-compass', 'showCompass');
+    bindToggle('tog-poles', 'showGuide');
+
+    // ===== リサイズ =====
+    function resize() {
+      const w = Math.max(200, wrap.clientWidth);
+      const h = Math.max(200, wrap.clientHeight);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+    }
+    window.addEventListener('resize', resize);
+
+    // ===== アニメーションループ =====
+    const upVec = new THREE.Vector3(0, 1, 0);
+    const clock = new THREE.Clock();
+    let animPhase = 0;
+    let coilAnimPhase = 0;
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+      // 電流が大きいときは速度ではなく「矢印の数」で表現するため、速度は一定で見やすく保つ
+      const speed = state.currentMag > 0.01 ? 0.14 : 0;
+      animPhase = (animPhase + dt * speed * state.currentDir) % 1;
+      if (animPhase < 0) animPhase += 1;
+
+      // コイル導線の実際の長さ（らせん長）から、導線と同じ「見た目の速さ」になるよう位相を進める
+      const coilPitch = 5.0 / state.turns;
+      const coilArcLen = state.turns * Math.hypot(2 * Math.PI * 1.45, coilPitch);
+      const wireLinearSpeed = 5.2 * speed;
+      coilAnimPhase = (coilAnimPhase + dt * (wireLinearSpeed / coilArcLen) * state.currentDir) % 1;
+      if (coilAnimPhase < 0) coilAnimPhase += 1;
+
+      // 滑らかなカメラプリセット移動
+      if (cameraTargetPos) {
+        camera.position.lerp(cameraTargetPos, 0.12);
+        controls.target.lerp(new THREE.Vector3(0, 0, 0), 0.12);
+        if (camera.position.distanceTo(cameraTargetPos) < 0.08) {
+          cameraTargetPos = null;
+        }
+      }
+
+      // まっすぐな導線のアニメーション
+      if (state.mode === 'wire' && state.currentMag > 0.01) {
+        wireArrows.forEach(a => {
+          let t = (a.phase + animPhase) % 1;
+          a.mesh.position.set(0, -2.6 + t * 5.2, 0);
+          a.mesh.rotation.set(state.currentDir > 0 ? 0 : Math.PI, 0, 0);
+        });
+        wireFieldRingGroups.forEach(rg => {
+          rg.userData.cones.forEach(c => {
+            const ang = c.baseAngle + animPhase * Math.PI * 2;
+            const r = c.radius;
+            const x = Math.sin(ang) * r;
+            const z = Math.cos(ang) * r;
+            c.mesh.position.set(x, 0, z);
+            // 接線方向（dir=+1 のとき (+cos, 0, -sin)）
+            const tan = new THREE.Vector3(Math.cos(ang) * state.currentDir, 0, -Math.sin(ang) * state.currentDir).normalize();
+            c.mesh.quaternion.setFromUnitVectors(upVec, tan);
+          });
+        });
+      }
+
+      // コイルのアニメーション
+      if (state.mode === 'coil' && state.currentMag > 0.01) {
+        coilArrows.forEach(a => {
+          const t = (a.phase + coilAnimPhase + 1) % 1;
+          const pt = a.curve.getPoint(t);
+          const tan = a.curve.getTangent(t).multiplyScalar(state.currentDir).normalize();
+          a.mesh.position.copy(pt);
+          a.mesh.quaternion.setFromUnitVectors(upVec, tan);
+        });
+        const fcList = coilGroup.userData.fieldCones || [];
+        fcList.forEach(fc => {
+          if (fc.isObject3D) {
+            // 中心の直線矢印
+            const tan = fc.userData.tangent.clone().multiplyScalar(state.currentDir).normalize();
+            fc.quaternion.setFromUnitVectors(upVec, tan);
+          } else if (fc.curve) {
+            const p = fc.curve.getPoint(fc.u);
+            const tan = fc.curve.getTangent(fc.u).multiplyScalar(state.currentDir).normalize();
+            fc.mesh.position.copy(p);
+            fc.mesh.quaternion.setFromUnitVectors(upVec, tan);
+          }
+        });
+      }
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    // 初期化実行
+    buildStraightWire();
+    buildCoil();
+    resize();
+    syncVisuals();
+    animate();
+  </script>
+</body>
+</html>

@@ -1,0 +1,907 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>磁石と磁界シミュレータ | 中学2年理科</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & Noto Sans JP -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;700;800&family=Noto+Sans+JP:wght@400;500;700;900&display=swap" rel="stylesheet">
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      font-family: 'Inter', 'Noto Sans JP', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #0f172a;
+      color: #f1f5f9;
+      overflow: hidden;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    /* タッチ操作しやすいスライダー */
+    input[type="range"].sci-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 10px;
+      border-radius: 9999px;
+      background: #334155;
+      outline: none;
+      cursor: pointer;
+    }
+
+    input[type="range"].sci-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: #38bdf8;
+      border: 3px solid #0f172a;
+      box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.45), 0 2px 6px rgba(0, 0, 0, 0.45);
+      cursor: pointer;
+      transition: transform 0.12s ease;
+    }
+
+    input[type="range"].sci-slider::-webkit-slider-thumb:active {
+      transform: scale(1.12);
+    }
+
+    input[type="range"].sci-slider::-moz-range-thumb {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: #38bdf8;
+      border: 3px solid #0f172a;
+      box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.45);
+      cursor: pointer;
+    }
+
+    .seg-btn.active {
+      background: rgba(56, 189, 248, 0.22);
+      border-color: #38bdf8;
+      color: #e0f2fe;
+      box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.35);
+    }
+
+    .toggle-btn.active {
+      background: rgba(56, 189, 248, 0.2);
+      border-color: #38bdf8;
+      color: #e0f2fe;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+
+    /* スクロールバーの控えめなスタイル */
+    .panel-scroll::-webkit-scrollbar {
+      width: 6px;
+    }
+    .panel-scroll::-webkit-scrollbar-thumb {
+      background: #475569;
+      border-radius: 999px;
+    }
+  </style>
+</head>
+<body class="h-[100dvh] w-screen flex flex-col bg-[#0f172a] text-slate-100">
+
+  <!-- コンパクトヘッダー -->
+  <header class="shrink-0 bg-[#1e293b]/95 border-b border-slate-700 px-3 sm:px-4 py-2">
+    <div class="max-w-7xl mx-auto flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-rose-500 via-slate-300 to-sky-500 flex items-center justify-center shadow shrink-0">
+          <svg class="w-5 h-5 text-slate-950" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M6 15a6 6 0 1 0 12 0V5h-3v10a3 3 0 1 1-6 0V5H6z"></path>
+            <path d="M6 9h3"></path>
+            <path d="M15 9h3"></path>
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-sm sm:text-base font-bold text-slate-100 leading-tight truncate">磁石と磁界シミュレータ</h1>
+          <p class="text-[11px] text-slate-400 leading-tight truncate">磁石をドラッグして磁力線・鉄粉・方位磁針の変化を観察しよう</p>
+        </div>
+      </div>
+      <div class="hidden sm:flex items-center gap-1.5 text-[11px] shrink-0">
+        <span class="px-2 py-0.5 rounded bg-rose-500/20 border border-rose-500/40 text-rose-200 font-bold">N極（赤）</span>
+        <span class="px-2 py-0.5 rounded bg-sky-500/20 border border-sky-500/40 text-sky-200 font-bold">S極（青）</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- メイン領域 -->
+  <main class="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden">
+    <!-- 観察キャンバス -->
+    <section class="relative flex-1 min-h-[280px] bg-[#0b1222] overflow-hidden">
+      <canvas id="field-canvas"></canvas>
+
+      <!-- 左上の状態ラベル -->
+      <div class="absolute top-2.5 left-2.5 pointer-events-none flex flex-col gap-1.5">
+        <div class="px-2.5 py-1.5 rounded-lg bg-[#1e293b]/85 border border-slate-700/80 backdrop-blur text-[11px] sm:text-xs text-slate-200">
+          <span class="text-sky-300 font-bold">操作：</span>磁石・大きな方位磁針はドラッグで移動できます
+        </div>
+        <div id="interaction-badge" class="hidden px-2.5 py-1 rounded-lg bg-[#1e293b]/90 border border-slate-700 text-[11px] sm:text-xs font-bold"></div>
+      </div>
+
+      <!-- 左下の注釈 -->
+      <div class="absolute bottom-2 left-2.5 pointer-events-none text-[10px] sm:text-[11px] text-slate-400 bg-[#0f172a]/70 px-2 py-0.5 rounded">
+        ※見やすくするため磁力線・鉄粉・方位磁針の大きさや本数はデフォルメされています。
+      </div>
+    </section>
+
+    <!-- 操作パネル -->
+    <aside class="panel-scroll shrink-0 lg:w-80 xl:w-88 bg-[#1e293b] border-t lg:border-t-0 lg:border-l border-slate-700 p-3 overflow-y-auto flex flex-col gap-3 max-h-[42dvh] lg:max-h-none">
+
+      <!-- 磁石の配置プリセット -->
+      <div>
+        <div class="text-xs font-bold text-slate-300 mb-1.5">磁石の配置</div>
+        <div class="grid grid-cols-3 gap-1.5">
+          <button id="preset-single" class="seg-btn px-2 py-2 rounded-lg border border-slate-600 bg-slate-800/70 text-xs font-bold text-slate-200 transition">1本</button>
+          <button id="preset-attract" class="seg-btn active px-2 py-2 rounded-lg border border-slate-600 bg-slate-800/70 text-xs font-bold text-slate-200 transition">引き合う<br><span class="text-[10px] font-normal text-slate-400">N と S</span></button>
+          <button id="preset-repel" class="seg-btn px-2 py-2 rounded-lg border border-slate-600 bg-slate-800/70 text-xs font-bold text-slate-200 transition">反発する<br><span class="text-[10px] font-normal text-slate-400">N と N</span></button>
+        </div>
+      </div>
+
+      <!-- 磁石の向き・強さ -->
+      <div class="rounded-lg bg-slate-900/50 border border-slate-700/80 p-2.5 flex flex-col gap-2.5">
+        <div class="grid grid-cols-2 gap-1.5">
+          <button id="btn-flip-1" class="px-2 py-2 rounded-lg border border-slate-600 bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-100 active:scale-[0.98] transition">
+            磁石1の極を反転
+          </button>
+          <button id="btn-flip-2" class="px-2 py-2 rounded-lg border border-slate-600 bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-100 active:scale-[0.98] transition">
+            磁石2の極を反転
+          </button>
+        </div>
+
+        <div>
+          <div class="flex items-center justify-between text-xs mb-1">
+            <span class="font-bold text-slate-300">磁石1の向き（角度）</span>
+            <span id="val-angle1" class="font-mono text-sky-300 font-bold">0°</span>
+          </div>
+          <input id="slider-angle1" type="range" min="-180" max="180" step="5" value="0" class="sci-slider">
+        </div>
+
+        <div>
+          <div class="flex items-center justify-between text-xs mb-1">
+            <span class="font-bold text-slate-300">磁力の強さ</span>
+            <span id="val-strength" class="font-mono text-sky-300 font-bold">中</span>
+          </div>
+          <input id="slider-strength" type="range" min="1" max="3" step="0.1" value="2" class="sci-slider">
+        </div>
+      </div>
+
+      <!-- 表示モード -->
+      <div>
+        <div class="text-xs font-bold text-slate-300 mb-1.5">見え方の切り替え</div>
+        <div class="grid grid-cols-2 gap-1.5">
+          <button id="tog-lines" class="toggle-btn active px-2 py-2 rounded-lg border border-slate-600 bg-slate-800/70 text-xs font-bold text-slate-200 transition">磁力線</button>
+          <button id="tog-arrows" class="toggle-btn active px-2 py-2 rounded-lg border border-slate-600 bg-slate-800/70 text-xs font-bold text-slate-200 transition">磁界の向き矢印</button>
+          <button id="tog-iron" class="toggle-btn px-2 py-2 rounded-lg border border-slate-600 bg-slate-800/70 text-xs font-bold text-slate-200 transition">鉄粉の並び</button>
+          <button id="tog-compasses" class="toggle-btn active px-2 py-2 rounded-lg border border-slate-600 bg-slate-800/70 text-xs font-bold text-slate-200 transition">方位磁針（複数）</button>
+        </div>
+      </div>
+
+      <!-- 磁力線の本数 -->
+      <div>
+        <div class="flex items-center justify-between text-xs mb-1">
+          <span class="font-bold text-slate-300">磁力線の密度</span>
+          <span id="val-density" class="font-mono text-sky-300 font-bold">ふつう</span>
+        </div>
+        <input id="slider-density" type="range" min="6" max="16" step="2" value="10" class="sci-slider">
+      </div>
+
+      <!-- 観察のポイント -->
+      <div class="rounded-lg bg-sky-950/40 border border-sky-700/50 p-2.5 text-[11px] sm:text-xs leading-relaxed text-slate-200">
+        <div class="font-bold text-sky-300 mb-1">観察のポイント</div>
+        <ul class="list-disc list-inside space-y-1 text-slate-300">
+          <li>磁力線は <span class="text-rose-300 font-bold">N極</span> から出て <span class="text-sky-300 font-bold">S極</span> に入る向きです。</li>
+          <li>磁力線が<span class="text-white font-bold">密（こんでいる）ところ</span>ほど磁界が強くなります。</li>
+          <li>磁石2つを近づけたり離したりして、N-S と N-N の違いを比べましょう。</li>
+        </ul>
+      </div>
+
+      <button id="btn-reset" class="mt-auto px-3 py-2 rounded-lg border border-slate-600 bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200 transition">
+        配置をリセット
+      </button>
+    </aside>
+  </main>
+
+  <script>
+    // ===== キャンバスと状態の初期化 =====
+    const canvas = document.getElementById('field-canvas');
+    const ctx = canvas.getContext('2d');
+
+    const state = {
+      mode: 'attract',        // 'single' | 'attract' | 'repel'
+      showLines: true,
+      showArrows: true,
+      showIron: false,
+      showCompasses: true,
+      lineCount: 10,          // 各磁極から出す磁力線の本数
+      strength: 2.0,          // 磁力の強さ倍率
+      magnets: [],            // { id, x, y, angle, length, width, flip } (座標は -1..1 の正規化空間ではなく実ワールドpx基準)
+      probeCompass: { x: 0, y: -120 }, // ドラッグできる大きな方位磁針
+      dragging: null,         // { type: 'magnet' | 'compass', index, offsetX, offsetY }
+      ironParticles: [],      // 鉄粉シード（ワールド比率）
+      worldW: 800,
+      worldH: 520,
+      dpr: 1
+    };
+
+    // 鉄粉の位置を固定シードで生成（再描画でちらつかないようにする）
+    function generateIronParticles(count = 750) {
+      const list = [];
+      let seed = 1234567;
+      const rand = () => {
+        seed = (seed * 16807) % 2147483647;
+        return (seed - 1) / 2147483646;
+      };
+      for (let i = 0; i < count; i++) {
+        list.push({
+          nx: rand() * 2 - 1,
+          ny: rand() * 2 - 1,
+          len: 7 + rand() * 7
+        });
+      }
+      state.ironParticles = list;
+    }
+
+    // プリセット配置を設定
+    function applyPreset(mode) {
+      state.mode = mode;
+      const halfSpan = Math.min(state.worldW * 0.24, 195);
+      const magLen = Math.max(108, Math.min(148, state.worldW * 0.19));
+      const magWid = Math.round(magLen * 0.28);
+
+      if (mode === 'single') {
+        state.magnets = [
+          { id: 1, x: 0, y: 0, angle: 0, length: magLen, width: magWid, flip: false }
+        ];
+        state.probeCompass = { x: 0, y: -Math.min(115, state.worldH * 0.25) };
+      } else if (mode === 'attract') {
+        state.magnets = [
+          { id: 1, x: -halfSpan, y: 0, angle: 0, length: magLen, width: magWid, flip: false },
+          { id: 2, x: halfSpan, y: 0, angle: 0, length: magLen, width: magWid, flip: false }
+        ];
+        state.probeCompass = { x: 0, y: -Math.min(95, state.worldH * 0.2) };
+      } else {
+        // 反発（N極とN極が向かい合う）
+        state.magnets = [
+          { id: 1, x: -halfSpan, y: 0, angle: 0, length: magLen, width: magWid, flip: true },
+          { id: 2, x: halfSpan, y: 0, angle: 0, length: magLen, width: magWid, flip: false }
+        ];
+        state.probeCompass = { x: 0, y: -Math.min(95, state.worldH * 0.2) };
+      }
+
+      document.getElementById('slider-angle1').value = 0;
+      document.getElementById('val-angle1').textContent = '0°';
+      document.getElementById('btn-flip-2').disabled = (mode === 'single');
+      document.getElementById('btn-flip-2').classList.toggle('opacity-40', mode === 'single');
+      document.getElementById('btn-flip-2').classList.toggle('cursor-not-allowed', mode === 'single');
+
+      ['single', 'attract', 'repel'].forEach(m => {
+        document.getElementById('preset-' + m).classList.toggle('active', m === mode);
+      });
+
+      updateInteractionBadge();
+      render();
+    }
+
+    // 磁石のN極・S極のワールド座標を取得
+    function getPoles(m) {
+      const halfPole = m.length * 0.41;
+      const cos = Math.cos(m.angle);
+      const sin = Math.sin(m.angle);
+      const dir = m.flip ? -1 : 1;
+      return {
+        nx: m.x - cos * halfPole * dir,
+        ny: m.y - sin * halfPole * dir,
+        sx: m.x + cos * halfPole * dir,
+        sy: m.y + sin * halfPole * dir
+      };
+    }
+
+    // 任意の位置 (x, y) における磁界ベクトル (Bx, By) を計算（双極子点の重ね合わせ）
+    function getFieldAt(x, y) {
+      let bx = 0;
+      let by = 0;
+      const q = 50000 * state.strength;
+      const eps = 240; // 特異点回避のソフトニング
+
+      for (const m of state.magnets) {
+        const p = getPoles(m);
+        // N極（正の磁荷：湧き出し）
+        const dnx = x - p.nx;
+        const dny = y - p.ny;
+        const rn2 = dnx * dnx + dny * dny + eps;
+        const rn = Math.sqrt(rn2);
+        const fn = q / (rn2 * rn);
+        bx += dnx * fn;
+        by += dny * fn;
+
+        // S極（負の磁荷：吸い込み）
+        const dsx = x - p.sx;
+        const dsy = y - p.sy;
+        const rs2 = dsx * dsx + dsy * dsy + eps;
+        const rs = Math.sqrt(rs2);
+        const fs = q / (rs2 * rs);
+        bx -= dsx * fs;
+        by -= dsy * fs;
+      }
+      return { bx, by, mag: Math.hypot(bx, by) };
+    }
+
+    // 点が磁石内部にあるか判定
+    function isInsideAnyMagnet(x, y, pad = 2) {
+      for (const m of state.magnets) {
+        const dx = x - m.x;
+        const dy = y - m.y;
+        const cos = Math.cos(-m.angle);
+        const sin = Math.sin(-m.angle);
+        const lx = dx * cos - dy * sin;
+        const ly = dx * sin + dy * cos;
+        if (Math.abs(lx) < m.length / 2 + pad && Math.abs(ly) < m.width / 2 + pad) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    // 2本の磁石の間の状態バッジを更新
+    function updateInteractionBadge() {
+      const badge = document.getElementById('interaction-badge');
+      if (state.magnets.length < 2) {
+        badge.classList.add('hidden');
+        return;
+      }
+      const p1 = getPoles(state.magnets[0]);
+      const p2 = getPoles(state.magnets[1]);
+      const pairs = [
+        { type: '反発', d: Math.hypot(p1.nx - p2.nx, p1.ny - p2.ny) },
+        { type: '反発', d: Math.hypot(p1.sx - p2.sx, p1.sy - p2.sy) },
+        { type: '引き合い', d: Math.hypot(p1.nx - p2.sx, p1.ny - p2.sy) },
+        { type: '引き合い', d: Math.hypot(p1.sx - p2.nx, p1.sy - p2.ny) }
+      ];
+      pairs.sort((a, b) => a.d - b.d);
+      const nearest = pairs[0];
+      badge.classList.remove('hidden');
+      if (nearest.type === '引き合い') {
+        badge.className = 'px-2.5 py-1 rounded-lg bg-emerald-950/90 border border-emerald-500/60 text-emerald-200 text-[11px] sm:text-xs font-bold';
+        badge.textContent = '近い極：異極どうし → 引き合う';
+      } else {
+        badge.className = 'px-2.5 py-1 rounded-lg bg-amber-950/90 border border-amber-500/60 text-amber-200 text-[11px] sm:text-xs font-bold';
+        badge.textContent = '近い極：同極どうし → 反発する';
+      }
+    }
+
+    // ===== 描画関数 =====
+    function render() {
+      const w = state.worldW;
+      const h = state.worldH;
+      const cx = w / 2;
+      const cy = h / 2;
+
+      ctx.save();
+      ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
+
+      // 背景
+      const bgGrad = ctx.createRadialGradient(cx, cy, 40, cx, cy, Math.max(w, h) * 0.72);
+      bgGrad.addColorStop(0, '#122038');
+      bgGrad.addColorStop(1, '#09101d');
+      ctx.fillStyle = bgGrad;
+      ctx.fillRect(0, 0, w, h);
+
+      // うっすらグリッド
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.06)';
+      ctx.lineWidth = 1;
+      const gridStep = 40;
+      ctx.beginPath();
+      for (let gx = cx % gridStep; gx < w; gx += gridStep) {
+        ctx.moveTo(gx, 0); ctx.lineTo(gx, h);
+      }
+      for (let gy = cy % gridStep; gy < h; gy += gridStep) {
+        ctx.moveTo(0, gy); ctx.lineTo(w, gy);
+      }
+      ctx.stroke();
+
+      // 原点を画面中央に移動
+      ctx.translate(cx, cy);
+
+      // 鉄粉レイヤー
+      if (state.showIron) {
+        drawIronFilings(w, h);
+      }
+
+      // 磁力線レイヤー
+      if (state.showLines) {
+        drawFieldLines(w, h);
+      }
+
+      // 磁界ベクトル矢印グリッド
+      if (state.showArrows) {
+        drawArrowGrid(w, h);
+      }
+
+      // 複数の方位磁針
+      if (state.showCompasses) {
+        drawMiniCompasses(w, h);
+      }
+
+      // 磁石本体
+      for (const m of state.magnets) {
+        drawMagnet(m);
+      }
+
+      // ドラッグ可能な大きな方位磁針
+      drawProbeCompass(state.probeCompass.x, state.probeCompass.y);
+
+      ctx.restore();
+    }
+
+    // 磁力線をトレースして描画
+    function drawFieldLines(w, h) {
+      const halfW = w / 2 + 120;
+      const halfH = h / 2 + 120;
+      const step = 6;
+      const maxSteps = 220;
+      const count = state.lineCount;
+
+      ctx.lineWidth = 1.8;
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.62)';
+
+      const traceFrom = (sx, sy, dirSign) => {
+        const pts = [{ x: sx, y: sy }];
+        let x = sx;
+        let y = sy;
+        for (let i = 0; i < maxSteps; i++) {
+          const f1 = getFieldAt(x, y);
+          if (f1.mag < 1e-6) break;
+          // 簡易RK2（中点法）で滑らかな磁力線にする
+          const ux1 = (f1.bx / f1.mag) * dirSign;
+          const uy1 = (f1.by / f1.mag) * dirSign;
+          const mx = x + ux1 * (step * 0.5);
+          const my = y + uy1 * (step * 0.5);
+          const f2 = getFieldAt(mx, my);
+          if (f2.mag < 1e-6) break;
+          const ux2 = (f2.bx / f2.mag) * dirSign;
+          const uy2 = (f2.by / f2.mag) * dirSign;
+          x += ux2 * step;
+          y += uy2 * step;
+
+          if (Math.abs(x) > halfW || Math.abs(y) > halfH) break;
+          pts.push({ x, y });
+
+          // 別の極に十分近づいたら終了
+          let hitPole = false;
+          for (const m of state.magnets) {
+            const p = getPoles(m);
+            const tx = dirSign > 0 ? p.sx : p.nx;
+            const ty = dirSign > 0 ? p.sy : p.ny;
+            if (Math.hypot(x - tx, y - ty) < 11) {
+              hitPole = true;
+              break;
+            }
+          }
+          if (hitPole) break;
+        }
+        return pts;
+      };
+
+      const drawCurve = (pts, dirSign) => {
+        if (pts.length < 3) return;
+        ctx.beginPath();
+        ctx.moveTo(pts[0].x, pts[0].y);
+        for (let i = 1; i < pts.length; i++) {
+          ctx.lineTo(pts[i].x, pts[i].y);
+        }
+        ctx.stroke();
+
+        // 途中に小さな向き矢印を描画
+        const arrowIdx = Math.floor(pts.length * 0.42);
+        if (arrowIdx > 4 && arrowIdx < pts.length - 4) {
+          const p0 = pts[arrowIdx - 1];
+          const p1 = pts[arrowIdx + 1];
+          const ang = Math.atan2(p1.y - p0.y, p1.x - p0.x) + (dirSign < 0 ? Math.PI : 0);
+          ctx.save();
+          ctx.translate(pts[arrowIdx].x, pts[arrowIdx].y);
+          ctx.rotate(ang);
+          ctx.fillStyle = 'rgba(125, 211, 252, 0.9)';
+          ctx.beginPath();
+          ctx.moveTo(6, 0);
+          ctx.lineTo(-4, -3.8);
+          ctx.lineTo(-4, 3.8);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        }
+      };
+
+      for (const m of state.magnets) {
+        const p = getPoles(m);
+        // N極から出発
+        for (let i = 0; i < count; i++) {
+          const a = m.angle + (i / count) * Math.PI * 2;
+          const sx = p.nx + Math.cos(a) * 14;
+          const sy = p.ny + Math.sin(a) * 14;
+          drawCurve(traceFrom(sx, sy, 1), 1);
+        }
+        // S極からも逆向きにトレース（N極から離れた線がつながりにくい領域を補完）
+        for (let i = 0; i < count; i++) {
+          const a = m.angle + ((i + 0.5) / count) * Math.PI * 2;
+          const sx = p.sx + Math.cos(a) * 14;
+          const sy = p.sy + Math.sin(a) * 14;
+          drawCurve(traceFrom(sx, sy, -1), -1);
+        }
+      }
+    }
+
+    // 鉄粉の並びを描画
+    function drawIronFilings(w, h) {
+      const halfW = w * 0.52;
+      const halfH = h * 0.52;
+      ctx.lineCap = 'round';
+
+      for (const pt of state.ironParticles) {
+        const x = pt.nx * halfW;
+        const y = pt.ny * halfH;
+        if (isInsideAnyMagnet(x, y, 4)) continue;
+
+        const f = getFieldAt(x, y);
+        if (f.mag < 1e-6) continue;
+        const ang = Math.atan2(f.by, f.bx);
+        const alpha = Math.max(0.14, Math.min(0.88, Math.log10(f.mag * 180 + 1) * 0.42));
+        const len = pt.len * (0.75 + Math.min(0.55, f.mag * 0.2));
+        const dx = Math.cos(ang) * len * 0.5;
+        const dy = Math.sin(ang) * len * 0.5;
+
+        ctx.strokeStyle = `rgba(226, 232, 240, ${alpha.toFixed(2)})`;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(x - dx, y - dy);
+        ctx.lineTo(x + dx, y + dy);
+        ctx.stroke();
+      }
+    }
+
+    // 磁界ベクトル矢印グリッド
+    function drawArrowGrid(w, h) {
+      const step = 52;
+      const cols = Math.floor(w / step / 2);
+      const rows = Math.floor(h / step / 2);
+
+      for (let ix = -cols; ix <= cols; ix++) {
+        for (let iy = -rows; iy <= rows; iy++) {
+          const x = ix * step;
+          const y = iy * step;
+          if (isInsideAnyMagnet(x, y, 10)) continue;
+
+          const f = getFieldAt(x, y);
+          if (f.mag < 1e-6) continue;
+          const ang = Math.atan2(f.by, f.bx);
+          const alpha = Math.max(0.18, Math.min(0.92, Math.pow(f.mag * 1.4, 0.35)));
+          const len = 14;
+
+          ctx.save();
+          ctx.translate(x, y);
+          ctx.rotate(ang);
+          ctx.strokeStyle = `rgba(250, 204, 21, ${(alpha * 0.78).toFixed(2)})`;
+          ctx.fillStyle = `rgba(250, 204, 21, ${alpha.toFixed(2)})`;
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(-len * 0.5, 0);
+          ctx.lineTo(len * 0.3, 0);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(len * 0.55, 0);
+          ctx.lineTo(len * 0.08, -3.5);
+          ctx.lineTo(len * 0.08, 3.5);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+    }
+
+    // 周囲の小型方位磁針グリッド
+    function drawMiniCompasses(w, h) {
+      const step = 96;
+      const cols = Math.floor(w / step / 2);
+      const rows = Math.floor(h / step / 2);
+
+      for (let ix = -cols; ix <= cols; ix++) {
+        for (let iy = -rows; iy <= rows; iy++) {
+          const x = ix * step + (iy % 2 === 0 ? 0 : step * 0.5);
+          const y = iy * step;
+          if (Math.abs(x) > w / 2 - 22 || Math.abs(y) > h / 2 - 22) continue;
+          if (isInsideAnyMagnet(x, y, 18)) continue;
+          if (Math.hypot(x - state.probeCompass.x, y - state.probeCompass.y) < 38) continue;
+          drawCompassBody(x, y, 11, false);
+        }
+      }
+    }
+
+    // ドラッグ可能な大きな方位磁針
+    function drawProbeCompass(x, y) {
+      ctx.save();
+      ctx.shadowColor = 'rgba(56, 189, 248, 0.4)';
+      ctx.shadowBlur = 14;
+      drawCompassBody(x, y, 22, true);
+      ctx.restore();
+    }
+
+    // 方位磁針の共通描画
+    function drawCompassBody(x, y, r, isProbe) {
+      const f = getFieldAt(x, y);
+      const ang = Math.atan2(f.by, f.bx);
+
+      ctx.save();
+      ctx.translate(x, y);
+
+      // 外枠
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.fillStyle = isProbe ? 'rgba(15, 23, 42, 0.94)' : 'rgba(15, 23, 42, 0.78)';
+      ctx.fill();
+      ctx.lineWidth = isProbe ? 2.5 : 1.3;
+      ctx.strokeStyle = isProbe ? '#38bdf8' : 'rgba(148, 163, 184, 0.5)';
+      ctx.stroke();
+
+      // 磁針
+      ctx.rotate(ang);
+      const nw = r * 0.34;
+      const nl = r * 0.82;
+
+      // 赤針（N極側：磁界の向きを指す）
+      ctx.beginPath();
+      ctx.moveTo(nl, 0);
+      ctx.lineTo(0, -nw);
+      ctx.lineTo(0, nw);
+      ctx.closePath();
+      ctx.fillStyle = '#f43f5e';
+      ctx.fill();
+
+      // 白/青針（S極側）
+      ctx.beginPath();
+      ctx.moveTo(-nl, 0);
+      ctx.lineTo(0, -nw);
+      ctx.lineTo(0, nw);
+      ctx.closePath();
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fill();
+
+      // 中心ピン
+      ctx.beginPath();
+      ctx.arc(0, 0, isProbe ? 3 : 1.8, 0, Math.PI * 2);
+      ctx.fillStyle = '#0f172a';
+      ctx.fill();
+
+      ctx.restore();
+    }
+
+    // 棒磁石を描画
+    function drawMagnet(m) {
+      const hw = m.length / 2;
+      const hh = m.width / 2;
+      ctx.save();
+      ctx.translate(m.x, m.y);
+      ctx.rotate(m.angle);
+
+      // 影
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
+      ctx.shadowBlur = 12;
+      ctx.shadowOffsetY = 4;
+
+      const leftIsN = !m.flip;
+      // 左半分
+      ctx.fillStyle = leftIsN ? '#e11d48' : '#0284c7';
+      roundRectPath(ctx, -hw, -hh, hw, m.width, 7, true, false);
+      ctx.fill();
+
+      // 右半分
+      ctx.fillStyle = leftIsN ? '#0284c7' : '#e11d48';
+      roundRectPath(ctx, 0, -hh, hw, m.width, 7, false, true);
+      ctx.fill();
+
+      ctx.shadowColor = 'transparent';
+
+      // 外枠
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = 'rgba(248, 250, 252, 0.72)';
+      roundRectPath(ctx, -hw, -hh, m.length, m.width, 7, true, true);
+      ctx.stroke();
+
+      // 中央境界線
+      ctx.beginPath();
+      ctx.moveTo(0, -hh);
+      ctx.lineTo(0, hh);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.6)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      // ラベル N / S
+      ctx.fillStyle = '#ffffff';
+      ctx.font = `900 ${Math.round(m.width * 0.56)}px Inter, "Noto Sans JP", sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(leftIsN ? 'N' : 'S', -hw * 0.5, 1);
+      ctx.fillText(leftIsN ? 'S' : 'N', hw * 0.5, 1);
+
+      ctx.restore();
+    }
+
+    function roundRectPath(ctx, x, y, w, h, r, roundLeft, roundRight) {
+      const rl = roundLeft ? r : 0;
+      const rr = roundRight ? r : 0;
+      ctx.beginPath();
+      ctx.moveTo(x + rl, y);
+      ctx.lineTo(x + w - rr, y);
+      ctx.quadraticCurveTo(x + w, y, x + w, y + rr);
+      ctx.lineTo(x + w, y + h - rr);
+      ctx.quadraticCurveTo(x + w, y + h, x + w - rr, y + h);
+      ctx.lineTo(x + rl, y + h);
+      ctx.quadraticCurveTo(x, y + h, x, y + h - rl);
+      ctx.lineTo(x, y + rl);
+      ctx.quadraticCurveTo(x, y, x + rl, y);
+      ctx.closePath();
+    }
+
+    // ===== ポインター操作（ドラッグ） =====
+    function getWorldPos(e) {
+      const rect = canvas.getBoundingClientRect();
+      return {
+        x: e.clientX - rect.left - state.worldW / 2,
+        y: e.clientY - rect.top - state.worldH / 2
+      };
+    }
+
+    canvas.addEventListener('pointerdown', (e) => {
+      const pos = getWorldPos(e);
+      // まず大きな方位磁針を判定
+      if (Math.hypot(pos.x - state.probeCompass.x, pos.y - state.probeCompass.y) < 30) {
+        state.dragging = {
+          type: 'compass',
+          offsetX: pos.x - state.probeCompass.x,
+          offsetY: pos.y - state.probeCompass.y
+        };
+        canvas.setPointerCapture(e.pointerId);
+        return;
+      }
+
+      // 次に磁石を判定
+      for (let i = state.magnets.length - 1; i >= 0; i--) {
+        const m = state.magnets[i];
+        const dx = pos.x - m.x;
+        const dy = pos.y - m.y;
+        const cos = Math.cos(-m.angle);
+        const sin = Math.sin(-m.angle);
+        const lx = dx * cos - dy * sin;
+        const ly = dx * sin + dy * cos;
+        if (Math.abs(lx) < m.length / 2 + 12 && Math.abs(ly) < m.width / 2 + 14) {
+          state.dragging = {
+            type: 'magnet',
+            index: i,
+            offsetX: pos.x - m.x,
+            offsetY: pos.y - m.y
+          };
+          canvas.setPointerCapture(e.pointerId);
+          return;
+        }
+      }
+    });
+
+    canvas.addEventListener('pointermove', (e) => {
+      if (!state.dragging) return;
+      const pos = getWorldPos(e);
+      const maxX = state.worldW / 2 - 42;
+      const maxY = state.worldH / 2 - 36;
+      const nx = Math.max(-maxX, Math.min(maxX, pos.x - state.dragging.offsetX));
+      const ny = Math.max(-maxY, Math.min(maxY, pos.y - state.dragging.offsetY));
+
+      if (state.dragging.type === 'compass') {
+        state.probeCompass.x = nx;
+        state.probeCompass.y = ny;
+      } else if (state.dragging.type === 'magnet') {
+        const m = state.magnets[state.dragging.index];
+        m.x = nx;
+        m.y = ny;
+        updateInteractionBadge();
+      }
+      render();
+    });
+
+    const endDrag = () => { state.dragging = null; };
+    canvas.addEventListener('pointerup', endDrag);
+    canvas.addEventListener('pointercancel', endDrag);
+
+    // ===== UI イベント =====
+    document.getElementById('preset-single').addEventListener('click', () => applyPreset('single'));
+    document.getElementById('preset-attract').addEventListener('click', () => applyPreset('attract'));
+    document.getElementById('preset-repel').addEventListener('click', () => applyPreset('repel'));
+
+    document.getElementById('btn-flip-1').addEventListener('click', () => {
+      if (!state.magnets[0]) return;
+      state.magnets[0].flip = !state.magnets[0].flip;
+      updateInteractionBadge();
+      render();
+    });
+
+    document.getElementById('btn-flip-2').addEventListener('click', () => {
+      if (!state.magnets[1]) return;
+      state.magnets[1].flip = !state.magnets[1].flip;
+      updateInteractionBadge();
+      render();
+    });
+
+    document.getElementById('slider-angle1').addEventListener('input', (e) => {
+      const deg = Number(e.target.value);
+      document.getElementById('val-angle1').textContent = `${deg}°`;
+      if (state.magnets[0]) {
+        state.magnets[0].angle = (deg * Math.PI) / 180;
+        updateInteractionBadge();
+        render();
+      }
+    });
+
+    document.getElementById('slider-strength').addEventListener('input', (e) => {
+      const val = Number(e.target.value);
+      state.strength = val;
+      document.getElementById('val-strength').textContent = val < 1.5 ? '弱' : val > 2.5 ? '強' : '中';
+      render();
+    });
+
+    document.getElementById('slider-density').addEventListener('input', (e) => {
+      const val = Number(e.target.value);
+      state.lineCount = val;
+      document.getElementById('val-density').textContent = val <= 8 ? '少なめ' : val >= 14 ? '多め' : 'ふつう';
+      render();
+    });
+
+    const bindToggle = (id, key) => {
+      const btn = document.getElementById(id);
+      btn.addEventListener('click', () => {
+        state[key] = !state[key];
+        btn.classList.toggle('active', state[key]);
+        render();
+      });
+    };
+    bindToggle('tog-lines', 'showLines');
+    bindToggle('tog-arrows', 'showArrows');
+    bindToggle('tog-iron', 'showIron');
+    bindToggle('tog-compasses', 'showCompasses');
+
+    document.getElementById('btn-reset').addEventListener('click', () => applyPreset(state.mode));
+
+    // ===== リサイズ処理 =====
+    function resize() {
+      const rect = canvas.parentElement.getBoundingClientRect();
+      state.dpr = Math.min(window.devicePixelRatio || 1, 2);
+      state.worldW = Math.max(300, rect.width);
+      state.worldH = Math.max(240, rect.height);
+      canvas.width = Math.round(state.worldW * state.dpr);
+      canvas.height = Math.round(state.worldH * state.dpr);
+      render();
+    }
+
+    generateIronParticles(780);
+    resize();
+    applyPreset('attract');
+    window.addEventListener('resize', () => {
+      resize();
+      render();
+    });
+  </script>
+</body>
+</html>

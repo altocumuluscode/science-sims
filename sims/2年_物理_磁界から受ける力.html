@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>磁界から受ける力シミュレータ | 中学2年理科</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & Noto Sans JP -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;700;800&family=Noto+Sans+JP:wght@400;500;700;900&display=swap" rel="stylesheet">
+  <!-- Three.js (r128) & OrbitControls -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0; height: 100%;
+      font-family: 'Inter', 'Noto Sans JP', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #0f172a; color: #f1f5f9;
+      overflow: hidden; user-select: none; -webkit-user-select: none;
+    }
+    input[type="range"].sci-slider {
+      -webkit-appearance: none; appearance: none;
+      width: 100%; height: 10px; border-radius: 9999px;
+      background: #334155; outline: none; cursor: pointer;
+    }
+    input[type="range"].sci-slider::-webkit-slider-thumb {
+      -webkit-appearance: none; appearance: none;
+      width: 24px; height: 24px; border-radius: 50%;
+      background: #38bdf8; border: 3px solid #0f172a;
+      box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.45), 0 2px 6px rgba(0,0,0,0.45);
+      cursor: pointer;
+    }
+    input[type="range"].sci-slider::-moz-range-thumb {
+      width: 24px; height: 24px; border-radius: 50%;
+      background: #38bdf8; border: 3px solid #0f172a; cursor: pointer;
+    }
+    .toggle-btn.active {
+      background: rgba(56, 189, 248, 0.22);
+      border-color: #38bdf8; color: #e0f2fe;
+      box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.35);
+    }
+    canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+    .panel-scroll::-webkit-scrollbar { width: 6px; }
+    .panel-scroll::-webkit-scrollbar-thumb { background: #475569; border-radius: 999px; }
+  </style>
+</head>
+<body class="h-[100dvh] w-screen flex flex-col bg-[#0f172a] text-slate-100">
+
+  <!-- コンパクトヘッダー -->
+  <header class="shrink-0 bg-[#1e293b]/95 border-b border-slate-700 px-3 sm:px-4 py-2">
+    <div class="max-w-7xl mx-auto flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-emerald-400 to-sky-500 flex items-center justify-center shadow shrink-0">
+          <svg class="w-5 h-5 text-slate-950" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M5 12h14"></path>
+            <path d="M12 5v14"></path>
+            <path d="M16 8l-4-4-4 4"></path>
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-sm sm:text-base font-bold text-slate-100 leading-tight truncate">磁界から受ける力シミュレータ</h1>
+          <p class="text-[11px] text-slate-400 leading-tight truncate">電流・磁界・力の向きが互いに垂直であることを立体で確認しよう</p>
+        </div>
+      </div>
+      <div class="hidden sm:flex items-center gap-1.5 text-[11px] shrink-0">
+        <span class="px-2 py-0.5 rounded bg-amber-500/20 border border-amber-500/40 text-amber-200 font-bold">電流 I（黄）</span>
+        <span class="px-2 py-0.5 rounded bg-sky-500/20 border border-sky-500/40 text-sky-200 font-bold">磁界 B（水色）</span>
+        <span class="px-2 py-0.5 rounded bg-emerald-500/20 border border-emerald-500/40 text-emerald-200 font-bold">力 F（緑）</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- メイン -->
+  <main class="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden">
+    <!-- 3D領域 -->
+    <section id="canvas-wrap" class="relative flex-1 min-h-[280px] bg-[#0b1222] overflow-hidden">
+      <!-- 視点ボタン -->
+      <div class="absolute top-2.5 left-2.5 z-10 flex flex-wrap gap-1.5">
+        <button data-view="iso" class="view-btn px-2.5 py-1.5 rounded-lg bg-[#1e293b]/85 border border-slate-600 hover:border-sky-400 text-[11px] sm:text-xs font-bold text-slate-100 backdrop-blur">斜め立体</button>
+        <button data-view="front" class="view-btn px-2.5 py-1.5 rounded-lg bg-[#1e293b]/85 border border-slate-600 hover:border-sky-400 text-[11px] sm:text-xs font-bold text-slate-100 backdrop-blur">正面から</button>
+        <button data-view="side" class="view-btn px-2.5 py-1.5 rounded-lg bg-[#1e293b]/85 border border-slate-600 hover:border-sky-400 text-[11px] sm:text-xs font-bold text-slate-100 backdrop-blur">横から</button>
+        <button data-view="top" class="view-btn px-2.5 py-1.5 rounded-lg bg-[#1e293b]/85 border border-slate-600 hover:border-sky-400 text-[11px] sm:text-xs font-bold text-slate-100 backdrop-blur">上から</button>
+      </div>
+
+      <!-- 3方向のライブ表示 -->
+      <div class="absolute top-12 left-2.5 z-10 pointer-events-none flex flex-wrap gap-1.5 text-[11px] sm:text-xs">
+        <div class="px-2 py-1 rounded bg-[#0f172a]/85 border border-amber-500/40 text-amber-200 font-bold">電流：<span id="read-i">左 → 右</span></div>
+        <div class="px-2 py-1 rounded bg-[#0f172a]/85 border border-sky-500/40 text-sky-200 font-bold">磁界：<span id="read-b">上 → 下</span></div>
+        <div class="px-2 py-1 rounded bg-[#0f172a]/85 border border-emerald-500/40 text-emerald-200 font-bold">力：<span id="read-f">なし（オフ）</span></div>
+      </div>
+
+      <!-- 注釈 -->
+      <div class="absolute bottom-2 left-2.5 z-10 pointer-events-none text-[10px] sm:text-[11px] text-slate-400 bg-[#0f172a]/70 px-2 py-0.5 rounded">
+        ※見やすくするため装置の大きさ・矢印・振れ角はデフォルメされています。ドラッグで回転できます。
+      </div>
+    </section>
+
+    <!-- 操作パネル -->
+    <aside class="panel-scroll shrink-0 lg:w-80 bg-[#1e293b] border-t lg:border-t-0 lg:border-l border-slate-700 p-3 overflow-y-auto flex flex-col gap-3 max-h-[42dvh] lg:max-h-none">
+
+      <!-- 電源スイッチ -->
+      <button id="btn-power" class="w-full py-3 px-4 rounded-xl border-2 border-emerald-400 bg-emerald-500/20 hover:bg-emerald-500/30 text-sm font-black text-emerald-100 active:scale-[0.98] transition shadow">
+        スイッチ：オン（電流を流す）
+      </button>
+
+      <!-- 向き反転 -->
+      <div class="grid grid-cols-2 gap-2">
+        <button id="btn-flip-i" class="px-2 py-2.5 rounded-lg border border-amber-500/60 bg-amber-500/15 hover:bg-amber-500/25 text-xs font-bold text-amber-100 active:scale-[0.98] transition">
+          電流の向き<br>を反転
+        </button>
+        <button id="btn-flip-b" class="px-2 py-2.5 rounded-lg border border-sky-500/60 bg-sky-500/15 hover:bg-sky-500/25 text-xs font-bold text-sky-100 active:scale-[0.98] transition">
+          磁石のN/S<br>を入れ替え
+        </button>
+      </div>
+
+      <!-- スライダー -->
+      <div class="rounded-lg bg-slate-900/50 border border-slate-700/80 p-2.5 flex flex-col gap-3">
+        <div>
+          <div class="flex items-center justify-between text-xs mb-1">
+            <span class="font-bold text-slate-300">電流の大きさ</span>
+            <span id="val-i" class="font-mono text-amber-300 font-bold">中</span>
+          </div>
+          <input id="slider-i" type="range" min="0.5" max="3" step="0.1" value="1.8" class="sci-slider">
+        </div>
+
+        <div>
+          <div class="flex items-center justify-between text-xs mb-1">
+            <span class="font-bold text-slate-300">磁界の強さ（磁石）</span>
+            <span id="val-b" class="font-mono text-sky-300 font-bold">中</span>
+          </div>
+          <input id="slider-b" type="range" min="0.5" max="3" step="0.1" value="1.8" class="sci-slider">
+        </div>
+      </div>
+
+      <!-- 矢印表示 -->
+      <div>
+        <div class="text-xs font-bold text-slate-300 mb-1.5">ベクトル矢印の表示</div>
+        <div class="grid grid-cols-3 gap-1.5">
+          <button id="tog-i" class="toggle-btn active px-2 py-2 rounded-lg border border-slate-600 bg-slate-800/70 text-xs font-bold text-amber-200 transition">電流 I</button>
+          <button id="tog-b" class="toggle-btn active px-2 py-2 rounded-lg border border-slate-600 bg-slate-800/70 text-xs font-bold text-sky-200 transition">磁界 B</button>
+          <button id="tog-f" class="toggle-btn active px-2 py-2 rounded-lg border border-slate-600 bg-slate-800/70 text-xs font-bold text-emerald-200 transition">力 F</button>
+        </div>
+      </div>
+
+      <!-- 観察のポイント -->
+      <div class="rounded-lg bg-sky-950/40 border border-sky-700/50 p-2.5 text-[11px] sm:text-xs leading-relaxed text-slate-200">
+        <div class="font-bold text-sky-300 mb-1">観察のポイント</div>
+        <ul class="list-disc list-inside space-y-1 text-slate-300">
+          <li>電流または磁界の<span class="text-white font-bold">どちらか一方</span>だけを逆にすると、力の向きが逆になります。</li>
+          <li><span class="text-white font-bold">両方同時</span>に逆にすると、力の向きはどうなるか確かめましょう。</li>
+          <li>電流を強くする・磁界を強くすると、ブランコの振れ方が大きくなります。</li>
+        </ul>
+      </div>
+
+      <!-- フレミングの左手の法則メモ -->
+      <div class="rounded-lg bg-slate-900/60 border border-slate-700 p-2.5 text-[11px] leading-relaxed text-slate-300">
+        <div class="font-bold text-slate-200 mb-1">フレミングの左手の法則</div>
+        <div class="flex justify-between"><span>親指：<span class="text-emerald-300 font-bold">力（F）</span></span><span>人差し指：<span class="text-sky-300 font-bold">磁界（B）</span></span><span>中指：<span class="text-amber-300 font-bold">電流（I）</span></span></div>
+      </div>
+    </aside>
+  </main>
+
+  <script>
+    // ===== Three.js 初期化 =====
+    const wrap = document.getElementById('canvas-wrap');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color('#0b1222');
+
+    const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 100);
+    camera.position.set(6.2, 4.0, 8.2);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    wrap.appendChild(renderer.domElement);
+
+    const controls = new THREE.OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.08;
+    controls.minDistance = 4;
+    controls.maxDistance = 18;
+    controls.target.set(0, 0.2, 0);
+
+    scene.add(new THREE.AmbientLight(0xffffff, 0.65));
+    const dl1 = new THREE.DirectionalLight(0xffffff, 0.85);
+    dl1.position.set(7, 10, 8);
+    scene.add(dl1);
+    const dl2 = new THREE.DirectionalLight(0x93c5fd, 0.35);
+    dl2.position.set(-6, -4, -6);
+    scene.add(dl2);
+
+    // ===== 状態 =====
+    const state = {
+      powerOn: true,
+      iDir: 1,       // +1: 左→右 (+X), -1: 右→左 (-X)
+      bDir: -1,      // -1: 上N→下S (-Y), +1: 下N→上S (+Y)
+      iMag: 1.8,
+      bMag: 1.8,
+      showI: true,
+      showB: true,
+      showF: true,
+      swingAngle: 0,
+      swingVel: 0
+    };
+
+    // ===== 装置モデル =====
+    // 床板
+    const basePlate = new THREE.Mesh(
+      new THREE.BoxGeometry(8.5, 0.24, 6.2),
+      new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.7 })
+    );
+    basePlate.position.y = -2.1;
+    scene.add(basePlate);
+
+    const gridHelper = new THREE.GridHelper(8.4, 8, 0x334155, 0x1f2937);
+    gridHelper.position.y = -1.97;
+    scene.add(gridHelper);
+
+    // 支柱と上の横棒（ブランコのフレーム）
+    const standMat = new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.6, roughness: 0.35 });
+    const leftPost = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 5.2, 16), standMat);
+    leftPost.position.set(-2.5, 0.6, 0);
+    const rightPost = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 5.2, 16), standMat);
+    rightPost.position.set(2.5, 0.6, 0);
+    const topBar = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 5.2, 16), standMat);
+    topBar.rotation.z = Math.PI / 2;
+    topBar.position.set(0, 3.1, 0);
+    scene.add(leftPost, rightPost, topBar);
+
+    // ラベルスプライト作成
+    function makeLabelSprite(text, bg, size = 0.75) {
+      const c = document.createElement('canvas');
+      c.width = 160; c.height = 128;
+      const g = c.getContext('2d');
+      g.fillStyle = bg;
+      g.beginPath();
+      g.roundRect(12, 12, 136, 104, 24);
+      g.fill();
+      g.strokeStyle = 'rgba(255,255,255,0.75)';
+      g.lineWidth = 6;
+      g.stroke();
+      g.fillStyle = '#ffffff';
+      g.font = '900 68px Inter, "Noto Sans JP", sans-serif';
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillText(text, 80, 66);
+      const tex = new THREE.CanvasTexture(c);
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false }));
+      sp.scale.set(size * 1.15, size * 0.9, 1);
+      return sp;
+    }
+
+    // U字形磁石（奥側を背骨にして上下の磁極がブランコを挟む）
+    const magnetGroup = new THREE.Group();
+    const nMat = new THREE.MeshStandardMaterial({ color: 0xe11d48, roughness: 0.35, metalness: 0.2 });
+    const sMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.35, metalness: 0.2 });
+
+    const topArm = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.55, 2.5), nMat);
+    topArm.position.set(0, 1.32, -0.55);
+    const botArm = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.55, 2.5), sMat);
+    botArm.position.set(0, -1.32, -0.55);
+    const backTop = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.35, 0.55), nMat);
+    backTop.position.set(0, 0.675, -1.55);
+    const backBot = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.35, 0.55), sMat);
+    backBot.position.set(0, -0.675, -1.55);
+    magnetGroup.add(topArm, botArm, backTop, backBot);
+
+    const nLabel = makeLabelSprite('N', 'rgba(225, 29, 72, 0.95)', 0.7);
+    const sLabel = makeLabelSprite('S', 'rgba(2, 132, 199, 0.95)', 0.7);
+    magnetGroup.add(nLabel, sLabel);
+    scene.add(magnetGroup);
+
+    // 振り子（ブランコ導線）グループ：ピボットを topBar の高さ (0, 3.1, 0) に置く
+    const swingPivot = new THREE.Group();
+    swingPivot.position.set(0, 3.1, 0);
+    scene.add(swingPivot);
+
+    const swingLen = 3.1; // ピボットから水平導線までの長さ
+    const copperMat = new THREE.MeshStandardMaterial({ color: 0xd97706, metalness: 0.7, roughness: 0.25 });
+
+    const hangLeft = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, swingLen, 12), copperMat);
+    hangLeft.position.set(-1.65, -swingLen / 2, 0);
+    const hangRight = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, swingLen, 12), copperMat);
+    hangRight.position.set(1.65, -swingLen / 2, 0);
+    const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 3.5, 20), copperMat);
+    rod.rotation.z = Math.PI / 2;
+    rod.position.set(0, -swingLen, 0);
+    swingPivot.add(hangLeft, hangRight, rod);
+
+    // ===== 磁界矢印 (B) =====
+    const bArrowsGroup = new THREE.Group();
+    const bArrows = [];
+    for (let x of [-0.95, 0, 0.95]) {
+      for (let z of [-0.45, 0.3]) {
+        const arrow = new THREE.ArrowHelper(new THREE.Vector3(0, -1, 0), new THREE.Vector3(x, 0.9, z), 1.8, 0x38bdf8, 0.34, 0.2);
+        bArrowsGroup.add(arrow);
+        bArrows.push(arrow);
+      }
+    }
+    scene.add(bArrowsGroup);
+
+    // ===== 太い3D矢印生成ヘルパー（ArrowHelperの1px線が見えにくい問題を解消） =====
+    function createThickArrow(color, shaftRadius = 0.055, headRadius = 0.16, headLength = 0.42) {
+      const group = new THREE.Group();
+      const mat = new THREE.MeshStandardMaterial({
+        color,
+        emissive: color,
+        emissiveIntensity: 0.45,
+        roughness: 0.25,
+        metalness: 0.1
+      });
+      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(shaftRadius, shaftRadius, 1, 14), mat);
+      const head = new THREE.Mesh(new THREE.ConeGeometry(headRadius, headLength, 16), mat);
+      group.add(shaft, head);
+
+      const up = new THREE.Vector3(0, 1, 0);
+      group.userData = {
+        shaft,
+        head,
+        headLength,
+        setDirection(dir) {
+          const d = dir.clone().normalize();
+          group.quaternion.setFromUnitVectors(up, d);
+        },
+        setLength(totalLen, hLen = headLength) {
+          const sLen = Math.max(0.05, totalLen - hLen);
+          shaft.scale.set(1, sLen, 1);
+          shaft.position.y = sLen / 2;
+          head.position.y = sLen + hLen / 2;
+          head.scale.set(1, hLen / headLength, 1);
+        }
+      };
+      group.userData.setLength(1.5);
+      return group;
+    }
+
+    // ===== 電流矢印 (I) と 力矢印 (F) =====
+    // ブランコと一緒に動く位置に配置（導線の手前に少し離して確実に視認できるようにする）
+    const iArrow = createThickArrow(0xfacc15, 0.065, 0.19, 0.46);
+    swingPivot.add(iArrow);
+
+    const fArrow = createThickArrow(0x34d399, 0.065, 0.19, 0.46);
+    swingPivot.add(fArrow);
+
+    // ===== 表示更新 =====
+    function updateVisuals() {
+      // 磁石の極の色とラベルを更新
+      const topIsN = state.bDir < 0; // bDir=-1 は上N→下S（磁界が下向き）
+      topArm.material = topIsN ? nMat : sMat;
+      backTop.material = topIsN ? nMat : sMat;
+      botArm.material = topIsN ? sMat : nMat;
+      backBot.material = topIsN ? sMat : nMat;
+      nLabel.position.set(1.55, topIsN ? 1.32 : -1.32, 0.15);
+      sLabel.position.set(1.55, topIsN ? -1.32 : 1.32, 0.15);
+
+      // 磁界矢印 (B) の向きと長さ
+      bArrowsGroup.visible = state.showB;
+      bArrows.forEach(a => {
+        a.setDirection(new THREE.Vector3(0, state.bDir, 0));
+        a.position.y = state.bDir < 0 ? 0.92 : -0.92;
+        const len = 1.84;
+        a.setLength(len, 0.32 + state.bMag * 0.04, 0.16 + state.bMag * 0.03);
+      });
+
+      // 電流矢印 (I)
+      iArrow.visible = state.showI && state.powerOn;
+      iArrow.position.set(-1.35 * state.iDir, -swingLen, 0.34);
+      iArrow.userData.setDirection(new THREE.Vector3(state.iDir, 0, 0));
+      iArrow.userData.setLength(2.7, 0.46);
+
+      // 力 (F = I × B): iDir * (1,0,0) × bDir * (0,1,0) = iDir * bDir * (0,0,1)
+      const fDirZ = state.iDir * state.bDir; // +1: 手前(+Z), -1: 奥(-Z)
+      const fStrength = state.powerOn ? state.iMag * state.bMag : 0;
+      fArrow.visible = state.showF && state.powerOn;
+      fArrow.position.set(0, -swingLen, 0);
+      fArrow.userData.setDirection(new THREE.Vector3(0, 0, fDirZ));
+      fArrow.userData.setLength(1.0 + Math.min(2.0, fStrength * 0.24), 0.46);
+
+      // UI テキスト更新
+      const pBtn = document.getElementById('btn-power');
+      if (state.powerOn) {
+        pBtn.textContent = 'スイッチ：オン（電流を流す）';
+        pBtn.className = 'w-full py-3 px-4 rounded-xl border-2 border-emerald-400 bg-emerald-500/20 hover:bg-emerald-500/30 text-sm font-black text-emerald-100 active:scale-[0.98] transition shadow';
+      } else {
+        pBtn.textContent = 'スイッチ：オフ（電流なし）';
+        pBtn.className = 'w-full py-3 px-4 rounded-xl border-2 border-slate-500 bg-slate-800 hover:bg-slate-700 text-sm font-black text-slate-300 active:scale-[0.98] transition shadow';
+      }
+
+      document.getElementById('val-i').textContent = state.iMag < 1.2 ? '弱' : state.iMag > 2.3 ? '強' : '中';
+      document.getElementById('val-b').textContent = state.bMag < 1.2 ? '弱' : state.bMag > 2.3 ? '強' : '中';
+
+      document.getElementById('read-i').textContent = state.powerOn ? (state.iDir > 0 ? '左 → 右' : '右 → 左') : 'オフ';
+      document.getElementById('read-b').textContent = state.bDir < 0 ? '上 → 下' : '下 → 上';
+      document.getElementById('read-f').textContent = state.powerOn ? (fDirZ > 0 ? '手前向き' : '奥向き') : 'なし（オフ）';
+    }
+
+    // ===== 視点プリセット =====
+    let cameraTargetPos = null;
+    function setCameraView(preset) {
+      if (preset === 'iso') cameraTargetPos = new THREE.Vector3(6.2, 4.0, 8.2);
+      else if (preset === 'front') cameraTargetPos = new THREE.Vector3(0, 0.8, 9.8);
+      else if (preset === 'side') cameraTargetPos = new THREE.Vector3(9.4, 0.8, 0.2);
+      else if (preset === 'top') cameraTargetPos = new THREE.Vector3(0.01, 10.6, 0.01);
+    }
+    document.querySelectorAll('.view-btn').forEach(btn => {
+      btn.addEventListener('click', () => setCameraView(btn.dataset.view));
+    });
+
+    // ===== UI イベント =====
+    document.getElementById('btn-power').addEventListener('click', () => {
+      state.powerOn = !state.powerOn;
+      updateVisuals();
+    });
+    document.getElementById('btn-flip-i').addEventListener('click', () => {
+      state.iDir *= -1;
+      updateVisuals();
+    });
+    document.getElementById('btn-flip-b').addEventListener('click', () => {
+      state.bDir *= -1;
+      updateVisuals();
+    });
+    document.getElementById('slider-i').addEventListener('input', (e) => {
+      state.iMag = Number(e.target.value);
+      updateVisuals();
+    });
+    document.getElementById('slider-b').addEventListener('input', (e) => {
+      state.bMag = Number(e.target.value);
+      updateVisuals();
+    });
+
+    const bindToggle = (id, key) => {
+      const btn = document.getElementById(id);
+      btn.addEventListener('click', () => {
+        state[key] = !state[key];
+        btn.classList.toggle('active', state[key]);
+        updateVisuals();
+      });
+    };
+    bindToggle('tog-i', 'showI');
+    bindToggle('tog-b', 'showB');
+    bindToggle('tog-f', 'showF');
+
+    function resize() {
+      const w = Math.max(200, wrap.clientWidth);
+      const h = Math.max(200, wrap.clientHeight);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+    }
+    window.addEventListener('resize', resize);
+
+    // ===== アニメーションループ（振り子の物理シミュレーション） =====
+    const clock = new THREE.Clock();
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+
+      if (cameraTargetPos) {
+        camera.position.lerp(cameraTargetPos, 0.12);
+        controls.target.lerp(new THREE.Vector3(0, 0.2, 0), 0.12);
+        if (camera.position.distanceTo(cameraTargetPos) < 0.08) cameraTargetPos = null;
+      }
+
+      // ターゲット振れ角（θ > 0 で手前 +Z 側へ回転：rotation.x = -θ の向きを確認）
+      // 右手座標系で +X 周りの正回転は +Y -> +Z なので、下向き(0,-L,0)を回転すると +Z に出るのは rotation.x = -θ (θ>0) !
+      // 検証：x'=x, y'=y cos a - z sin a, z'=y sin a + z cos a. For y=-L, z=0 -> z' = -L sin a.
+      // よって z' > 0（手前）にするには a < 0！
+      const fDirZ = state.iDir * state.bDir;
+      const targetAngle = state.powerOn ? (-fDirZ * Math.min(0.62, 0.095 * state.iMag * state.bMag)) : 0;
+
+      // バネ・ダンパー運動で自然に揺れる
+      const k = 18;
+      const damp = 4.2;
+      const acc = (targetAngle - state.swingAngle) * k - state.swingVel * damp;
+      state.swingVel += acc * dt;
+      state.swingAngle += state.swingVel * dt;
+      swingPivot.rotation.x = state.swingAngle;
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    resize();
+    updateVisuals();
+    animate();
+  </script>
+</body>
+</html>
