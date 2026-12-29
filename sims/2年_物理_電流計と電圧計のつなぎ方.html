@@ -1,0 +1,853 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>電流計と電圧計のつなぎ方シミュレータ | 中学2年理科</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & Noto Sans JP -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;700;800&family=Noto+Sans+JP:wght@400;500;700;900&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0; height: 100%;
+      font-family: 'Inter', 'Noto Sans JP', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #0f172a; color: #f1f5f9;
+      overflow: hidden; user-select: none; -webkit-user-select: none;
+    }
+    input[type="range"].sci-slider {
+      -webkit-appearance: none; appearance: none;
+      width: 100%; height: 10px; border-radius: 9999px;
+      background: #334155; outline: none; cursor: pointer;
+    }
+    input[type="range"].sci-slider::-webkit-slider-thumb {
+      -webkit-appearance: none; appearance: none;
+      width: 24px; height: 24px; border-radius: 50%;
+      background: #38bdf8; border: 3px solid #0f172a;
+      box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.45), 0 2px 6px rgba(0,0,0,0.45);
+      cursor: pointer;
+    }
+    input[type="range"].sci-slider::-moz-range-thumb {
+      width: 24px; height: 24px; border-radius: 50%;
+      background: #38bdf8; border: 3px solid #0f172a; cursor: pointer;
+    }
+    .seg-btn.active, .toggle-btn.active {
+      background: rgba(56, 189, 248, 0.22);
+      border-color: #38bdf8; color: #e0f2fe;
+      box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.35);
+    }
+    .warn-btn.active {
+      background: rgba(245, 158, 11, 0.22);
+      border-color: #f59e0b; color: #fef3c7;
+    }
+    canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+    .panel-scroll::-webkit-scrollbar { width: 6px; }
+    .panel-scroll::-webkit-scrollbar-thumb { background: #475569; border-radius: 999px; }
+  </style>
+</head>
+<body class="h-[100dvh] w-screen flex flex-col bg-[#0f172a] text-slate-100">
+
+  <!-- コンパクトヘッダー -->
+  <header class="shrink-0 bg-[#1e293b]/95 border-b border-slate-700 px-3 sm:px-4 py-2">
+    <div class="max-w-7xl mx-auto flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-sky-400 to-emerald-400 flex items-center justify-center shadow shrink-0">
+          <svg class="w-5 h-5 text-slate-950" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="9"></circle>
+            <path d="M12 12l4-4"></path>
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-sm sm:text-base font-bold text-slate-100 leading-tight truncate">電流計と電圧計のつなぎ方シミュレータ</h1>
+          <p class="text-[11px] text-slate-400 leading-tight truncate">直列・並列の正しい接続と、－端子ごとの目盛り読み取りを練習しよう</p>
+        </div>
+      </div>
+      <div class="hidden sm:flex items-center gap-1.5 text-[11px] shrink-0">
+        <span class="px-2 py-0.5 rounded bg-sky-500/20 border border-sky-500/40 text-sky-200 font-bold">電流計：直列</span>
+        <span class="px-2 py-0.5 rounded bg-amber-500/20 border border-amber-500/40 text-amber-200 font-bold">電圧計：並列</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- メイン -->
+  <main class="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden">
+    <!-- 描画キャンバス -->
+    <section class="relative flex-1 min-h-[290px] bg-[#0b1222] overflow-hidden">
+      <canvas id="sim-canvas"></canvas>
+
+      <!-- 上部アラート／ガイド -->
+      <div id="alert-badge" class="hidden absolute top-2.5 left-2.5 right-2.5 sm:right-auto sm:max-w-[82%] pointer-events-none px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold backdrop-blur border"></div>
+
+      <!-- 注釈 -->
+      <div class="absolute bottom-2 left-2.5 pointer-events-none text-[10px] sm:text-[11px] text-slate-400 bg-[#0f172a]/70 px-2 py-0.5 rounded">
+        ※見やすくするため回路図・電流の粒・計器の目盛り配置はデフォルメされています。
+      </div>
+    </section>
+
+    <!-- 操作パネル -->
+    <aside class="panel-scroll shrink-0 lg:w-80 bg-[#1e293b] border-t lg:border-t-0 lg:border-l border-slate-700 p-3 overflow-y-auto flex flex-col gap-3 max-h-[42dvh] lg:max-h-none">
+
+      <!-- モード切替 -->
+      <div class="shrink-0">
+        <div class="text-xs font-bold text-slate-300 mb-1.5">学習モード</div>
+        <div class="grid grid-cols-2 gap-1.5">
+          <button id="mode-connect" class="seg-btn active px-2 py-2.5 rounded-lg border border-slate-600 bg-slate-800/70 text-xs font-bold text-slate-100 transition">つなぎ方＆測定</button>
+          <button id="mode-quiz" class="seg-btn px-2 py-2.5 rounded-lg border border-slate-600 bg-slate-800/70 text-xs font-bold text-slate-100 transition">目盛りクイズ</button>
+        </div>
+      </div>
+
+      <!-- つなぎ方＆測定 UI -->
+      <div id="ctrl-connect" class="shrink-0 flex flex-col gap-3">
+        <!-- 計器選択 -->
+        <div class="shrink-0">
+          <div class="text-xs font-bold text-slate-300 mb-1.5">使う計器</div>
+          <div class="grid grid-cols-2 gap-1.5">
+            <button id="meter-a" class="seg-btn active px-2 py-2 rounded-lg border border-slate-600 bg-slate-800/70 text-xs font-bold text-sky-200 transition">電流計（A）</button>
+            <button id="meter-v" class="seg-btn px-2 py-2 rounded-lg border border-slate-600 bg-slate-800/70 text-xs font-bold text-amber-200 transition">電圧計（V）</button>
+          </div>
+        </div>
+
+        <!-- 接続パターン -->
+        <div class="shrink-0">
+          <div class="text-xs font-bold text-slate-300 mb-1.5">つなぎ方</div>
+          <div class="grid grid-cols-1 gap-1.5">
+            <button id="conn-correct" class="seg-btn active px-2.5 py-2 rounded-lg border border-slate-600 bg-slate-800/70 text-xs font-bold text-emerald-200 transition">正しい接続</button>
+            <button id="conn-wrong-sp" class="warn-btn px-2.5 py-2 rounded-lg border border-slate-600 bg-slate-800/70 text-xs font-bold text-slate-200 transition">直列・並列が逆（まちがい例）</button>
+            <button id="conn-wrong-pol" class="warn-btn px-2.5 py-2 rounded-lg border border-slate-600 bg-slate-800/70 text-xs font-bold text-slate-200 transition">＋・－が逆（まちがい例）</button>
+          </div>
+        </div>
+
+        <!-- －端子（レンジ） -->
+        <div class="shrink-0">
+          <div class="text-xs font-bold text-slate-300 mb-1.5">－端子（つなぐ場所）</div>
+          <div id="range-buttons" class="grid grid-cols-3 gap-1.5"></div>
+        </div>
+
+        <!-- 電源・抵抗 -->
+        <div class="shrink-0 rounded-lg bg-slate-900/50 border border-slate-700/80 p-2.5 flex flex-col gap-2.5">
+          <div>
+            <div class="flex items-center justify-between text-xs mb-1">
+              <span class="font-bold text-amber-200">電源電圧</span>
+              <span id="val-v" class="font-mono text-amber-300 font-bold">3.0 V</span>
+            </div>
+            <input id="slider-v" type="range" min="0.5" max="12" step="0.5" value="3.0" class="sci-slider">
+          </div>
+          <div>
+            <div class="flex items-center justify-between text-xs mb-1">
+              <span class="font-bold text-rose-200">豆電球（抵抗）</span>
+              <span id="val-r" class="font-mono text-rose-300 font-bold">15 Ω</span>
+            </div>
+            <input id="slider-r" type="range" min="5" max="200" step="5" value="15" class="sci-slider">
+          </div>
+        </div>
+
+        <!-- 答え表示 -->
+        <div class="shrink-0 flex flex-col gap-2">
+          <button id="tog-answer" class="toggle-btn active w-full py-2 px-3 rounded-lg border border-slate-600 bg-slate-800/70 text-xs font-bold text-slate-100 transition">
+            測定値の答えを表示：オン
+          </button>
+          <div id="answer-box" class="rounded-lg bg-slate-900/60 border border-slate-700 p-2.5 text-center">
+            <div class="text-[10px] text-slate-400">現在の正しい読み値</div>
+            <div id="answer-text" class="text-lg font-mono font-black text-sky-300">200 mA（0.20 A）</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 目盛りクイズ UI -->
+      <div id="ctrl-quiz" class="shrink-0 hidden flex flex-col gap-3">
+        <div class="shrink-0 rounded-lg bg-slate-900/60 border border-slate-700 p-2.5 flex items-center justify-between text-xs">
+          <span class="text-slate-300 font-bold">正答数</span>
+          <span id="quiz-score" class="font-mono font-black text-sky-300">0 / 0 問</span>
+        </div>
+
+        <div class="shrink-0 rounded-lg bg-sky-950/40 border border-sky-700/50 p-2.5 text-xs leading-relaxed text-slate-200">
+          計器の<span class="text-amber-300 font-bold">－端子</span>にささっているコードを見て、針が指している値を選んでください。
+        </div>
+
+        <div id="quiz-choices" class="shrink-0 grid grid-cols-1 gap-2"></div>
+
+        <div id="quiz-feedback" class="shrink-0 hidden rounded-lg p-2.5 text-xs leading-relaxed border"></div>
+
+        <button id="btn-next-quiz" class="shrink-0 w-full py-2.5 px-3 rounded-lg border border-sky-400/70 bg-sky-500/20 hover:bg-sky-500/30 text-xs font-black text-sky-100 active:scale-[0.98] transition">
+          次の問題へ
+        </button>
+      </div>
+
+      <!-- 観察のポイント -->
+      <div id="hint-box" class="shrink-0 rounded-lg bg-slate-900/50 border border-slate-700/80 p-2.5 text-[11px] leading-relaxed text-slate-300 space-y-1">
+        <div class="font-bold text-sky-300">読み取りと接続のコツ</div>
+        <ul class="list-disc list-inside space-y-1">
+          <li>電流計は回路に<span class="text-sky-200 font-bold">直列</span>、電圧計ははかる部分に<span class="text-amber-200 font-bold">並列</span>につなぎます。</li>
+          <li>まず<span class="text-white font-bold">最大の－端子</span>（5A・300V）からつなぎ、振れが小さければ順に変えます。</li>
+          <li>針の読みは「最小目盛りの <span class="text-white font-bold">1/10</span> まで読む」のが基本です。</li>
+        </ul>
+      </div>
+    </aside>
+  </main>
+
+  <script>
+    const canvas = document.getElementById('sim-canvas');
+    const ctx = canvas.getContext('2d');
+
+    // レンジ定義（日本の学校用計器に合わせた目盛り）
+    const RANGES = {
+      A: [
+        { id: '5A',    label: '5A',    max: 5,   unit: 'A',  ticks: 50, majorLabels: [0, 1, 2, 3, 4, 5],       stepText: '1目盛り = 0.1A' },
+        { id: '500mA', label: '500mA', max: 500, unit: 'mA', ticks: 50, majorLabels: [0, 100, 200, 300, 400, 500], stepText: '1目盛り = 10mA' },
+        { id: '50mA',  label: '50mA',  max: 50,  unit: 'mA', ticks: 50, majorLabels: [0, 10, 20, 30, 40, 50],   stepText: '1目盛り = 1mA' }
+      ],
+      V: [
+        { id: '300V', label: '300V', max: 300, unit: 'V', ticks: 30, majorLabels: [0, 100, 200, 300], stepText: '1目盛り = 10V' },
+        { id: '15V',  label: '15V',  max: 15,  unit: 'V', ticks: 30, majorLabels: [0, 5, 10, 15],     stepText: '1目盛り = 0.5V' },
+        { id: '3V',   label: '3V',   max: 3,   unit: 'V', ticks: 30, majorLabels: [0, 1, 2, 3],       stepText: '1目盛り = 0.1V' }
+      ]
+    };
+
+    const state = {
+      mode: 'connect',      // 'connect' | 'quiz'
+      meterType: 'A',       // 'A' | 'V'
+      conn: 'correct',      // 'correct' | 'wrong-sp' | 'wrong-pol'
+      rangeId: '500mA',
+      voltage: 3.0,
+      resistance: 15,
+      showAnswer: true,
+
+      needleRatio: 0,       // 0..1 (オーバーロード>1, 逆振れ<0)
+      smoothNeedle: 0,
+      flowPhase: 0,
+
+      // クイズ用
+      quiz: null,           // { meterType, rangeObj, value, ratio, choices[], correctIdx, answered }
+      quizCorrect: 0,
+      quizTotal: 0,
+
+      w: 800,
+      h: 520,
+      dpr: 1
+    };
+
+    function getRangeObj(meterType, rangeId) {
+      return RANGES[meterType].find(r => r.id === rangeId) || RANGES[meterType][0];
+    }
+
+    function formatValue(val, unit, rangeId) {
+      if (rangeId === '5A') return `${val.toFixed(2)} ${unit}`;
+      if (rangeId === '500mA') return `${Math.round(val)} ${unit}`;
+      if (rangeId === '50mA') return `${val.toFixed(1).replace(/\.0$/, '')} ${unit}`;
+      if (rangeId === '300V') return `${Math.round(val)} ${unit}`;
+      if (rangeId === '15V') return `${val.toFixed(1)} ${unit}`;
+      return `${val.toFixed(2)} ${unit}`;
+    }
+
+    // レンジボタンの描画更新
+    function rebuildRangeButtons() {
+      const container = document.getElementById('range-buttons');
+      container.innerHTML = '';
+      RANGES[state.meterType].forEach(r => {
+        const btn = document.createElement('button');
+        btn.className = `seg-btn px-1.5 py-2 rounded-lg border border-slate-600 bg-slate-800/70 text-xs font-bold text-slate-100 transition ${r.id === state.rangeId ? 'active' : ''}`;
+        btn.textContent = r.label;
+        btn.addEventListener('click', () => {
+          state.rangeId = r.id;
+          rebuildRangeButtons();
+          updateUI();
+        });
+        container.appendChild(btn);
+      });
+    }
+
+    // 現在の測定状態を計算
+    function computeMeasurement() {
+      const V = state.voltage;
+      const R = state.resistance;
+      const I = V / R; // アンペア
+      const rObj = getRangeObj(state.meterType, state.rangeId);
+
+      let measuredRaw = 0; // A または V
+      let displayVal = 0;  // 選択レンジ単位の値
+      let bulbI = I;
+      let alert = null;
+
+      if (state.meterType === 'A') {
+        if (state.conn === 'correct') {
+          measuredRaw = I;
+          displayVal = rObj.unit === 'mA' ? I * 1000 : I;
+        } else if (state.conn === 'wrong-sp') {
+          // 電流計を並列＝ショート！大電流で針が振り切れる
+          measuredRaw = 999;
+          displayVal = rObj.max * 1.15;
+          bulbI = 0;
+          alert = { level: 'danger', text: '危険！電流計を並列につなぐとショートし、大電流が流れてこわれてしまいます！' };
+        } else {
+          // ＋・－逆接続
+          measuredRaw = -I;
+          displayVal = -(rObj.unit === 'mA' ? I * 1000 : I);
+          alert = { level: 'warn', text: '注意！＋端子と－端子が逆なので、針が 0 より左へ逆向きに振れています！' };
+        }
+      } else {
+        if (state.conn === 'correct') {
+          measuredRaw = V;
+          displayVal = V;
+        } else if (state.conn === 'wrong-sp') {
+          // 電圧計を直列＝内部抵抗が極めて大きいため電流ほぼ0（豆電球は点かない）
+          measuredRaw = V;
+          displayVal = V;
+          bulbI = 0.002;
+          alert = { level: 'warn', text: 'まちがい！電圧計を直列につなぐと内部抵抗が大きすぎて電流がほとんど流れず、豆電球がつきません！' };
+        } else {
+          measuredRaw = -V;
+          displayVal = -V;
+          alert = { level: 'warn', text: '注意！＋端子と－端子が逆なので、針が 0 より左へ逆向きに振れています！' };
+        }
+      }
+
+      const ratio = displayVal / rObj.max;
+      if (!alert && ratio > 1.0) {
+        alert = { level: 'danger', text: `測定値が ${rObj.label} をこえて振り切れました！もっと大きい－端子を選びましょう。` };
+      } else if (!alert && state.conn === 'correct' && ratio > 0 && ratio < 0.08 && rObj.id !== '50mA' && rObj.id !== '3V') {
+        alert = { level: 'info', text: '針の振れが小さいです。ひとつ小さい－端子につなぎ変えると正確に読めます！' };
+      }
+
+      return { I, V, bulbI, rObj, displayVal, ratio, alert };
+    }
+
+    function updateUI() {
+      const isConn = state.mode === 'connect';
+      document.getElementById('mode-connect').classList.toggle('active', isConn);
+      document.getElementById('mode-quiz').classList.toggle('active', !isConn);
+      document.getElementById('ctrl-connect').classList.toggle('hidden', !isConn);
+      document.getElementById('ctrl-quiz').classList.toggle('hidden', isConn);
+
+      document.getElementById('meter-a').classList.toggle('active', state.meterType === 'A');
+      document.getElementById('meter-v').classList.toggle('active', state.meterType === 'V');
+      document.getElementById('conn-correct').classList.toggle('active', state.conn === 'correct');
+      document.getElementById('conn-wrong-sp').classList.toggle('active', state.conn === 'wrong-sp');
+      document.getElementById('conn-wrong-pol').classList.toggle('active', state.conn === 'wrong-pol');
+
+      document.getElementById('val-v').textContent = `${state.voltage.toFixed(1)} V`;
+      document.getElementById('val-r').textContent = `${state.resistance} Ω`;
+
+      const ansBtn = document.getElementById('tog-answer');
+      ansBtn.classList.toggle('active', state.showAnswer);
+      ansBtn.textContent = state.showAnswer ? '測定値の答えを表示：オン' : '測定値の答えを表示：オフ';
+      document.getElementById('answer-box').classList.toggle('hidden', !state.showAnswer);
+
+      const alertEl = document.getElementById('alert-badge');
+      if (isConn) {
+        const M = computeMeasurement();
+        state.needleRatio = Math.max(-0.12, Math.min(1.08, M.ratio));
+        if (M.alert) {
+          alertEl.classList.remove('hidden');
+          if (M.alert.level === 'danger') {
+            alertEl.className = 'absolute top-2.5 left-2.5 right-2.5 sm:right-auto sm:max-w-[82%] pointer-events-none px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold backdrop-blur border bg-rose-950/92 border-rose-500 text-rose-100';
+          } else if (M.alert.level === 'warn') {
+            alertEl.className = 'absolute top-2.5 left-2.5 right-2.5 sm:right-auto sm:max-w-[82%] pointer-events-none px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold backdrop-blur border bg-amber-950/92 border-amber-500 text-amber-100';
+          } else {
+            alertEl.className = 'absolute top-2.5 left-2.5 right-2.5 sm:right-auto sm:max-w-[82%] pointer-events-none px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold backdrop-blur border bg-sky-950/92 border-sky-400 text-sky-100';
+          }
+          alertEl.textContent = M.alert.text;
+        } else {
+          alertEl.classList.add('hidden');
+        }
+
+        const ansEl = document.getElementById('answer-text');
+        if (state.conn === 'wrong-sp' && state.meterType === 'A') {
+          ansEl.textContent = '測定不可（ショート）';
+        } else if (M.ratio > 1) {
+          ansEl.textContent = `${M.rObj.label} を超過（振り切れ）`;
+        } else if (M.ratio < 0) {
+          ansEl.textContent = '逆振れ（＋－を確認）';
+        } else if (state.meterType === 'A') {
+          const valA = M.rObj.unit === 'mA' ? M.displayVal / 1000 : M.displayVal;
+          ansEl.textContent = `${formatValue(M.displayVal, M.rObj.unit, M.rObj.id)}（${valA.toFixed(3).replace(/0$/, '')} A）`;
+        } else {
+          ansEl.textContent = formatValue(M.displayVal, M.rObj.unit, M.rObj.id);
+        }
+      } else {
+        alertEl.classList.add('hidden');
+        if (state.quiz) {
+          state.needleRatio = state.quiz.ratio;
+        }
+        document.getElementById('quiz-score').textContent = `${state.quizCorrect} / ${state.quizTotal} 問`;
+      }
+    }
+
+    // ===== クイズ生成 =====
+    function generateQuiz() {
+      const meterType = Math.random() < 0.5 ? 'A' : 'V';
+      const rangeList = RANGES[meterType];
+      const rangeObj = rangeList[Math.floor(Math.random() * rangeList.length)];
+      const tickStep = rangeObj.max / rangeObj.ticks;
+
+      // 読みやすくわかりやすい目盛り位置（3〜ticks-2）
+      const tickIndex = 3 + Math.floor(Math.random() * (rangeObj.ticks - 5));
+      const value = Number((tickIndex * tickStep).toFixed(3));
+      const ratio = value / rangeObj.max;
+
+      // 誤答生成（別レンジ読み違い & 1目盛り/数目盛りズレ）
+      const set = new Set();
+      const fmt = (v) => formatValue(v, rangeObj.unit, rangeObj.id);
+      const correctStr = fmt(value);
+      set.add(correctStr);
+
+      // 別レンジと間違えた値
+      rangeList.forEach(other => {
+        if (other.id !== rangeObj.id && set.size < 4) {
+          const wrongV = ratio * other.max;
+          set.add(formatValue(wrongV, other.unit, other.id));
+        }
+      });
+      // 近傍の目盛りズレ
+      const deltas = [tickStep, -tickStep, tickStep * 2, -tickStep * 2, tickStep * 5];
+      for (const d of deltas) {
+        if (set.size >= 4) break;
+        const v = value + d;
+        if (v > 0 && v < rangeObj.max) set.add(fmt(v));
+      }
+
+      const choices = Array.from(set).slice(0, 4);
+      // シャッフル
+      for (let i = choices.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [choices[i], choices[j]] = [choices[j], choices[i]];
+      }
+      const correctIdx = choices.indexOf(correctStr);
+
+      state.quiz = { meterType, rangeObj, value, ratio, choices, correctIdx, answered: false };
+      state.needleRatio = ratio;
+      state.smoothNeedle = ratio;
+
+      const choicesEl = document.getElementById('quiz-choices');
+      choicesEl.innerHTML = '';
+      const fb = document.getElementById('quiz-feedback');
+      fb.classList.add('hidden');
+
+      choices.forEach((ch, idx) => {
+        const btn = document.createElement('button');
+        btn.className = 'w-full py-2.5 px-3 rounded-lg border border-slate-600 bg-slate-800 hover:bg-slate-700 text-sm font-mono font-bold text-slate-100 active:scale-[0.98] transition text-center';
+        btn.textContent = ch;
+        btn.addEventListener('click', () => answerQuiz(idx, btn));
+        choicesEl.appendChild(btn);
+      });
+
+      updateUI();
+    }
+
+    function answerQuiz(idx) {
+      if (!state.quiz || state.quiz.answered) return;
+      state.quiz.answered = true;
+      state.quizTotal += 1;
+      const isCorrect = idx === state.quiz.correctIdx;
+      if (isCorrect) state.quizCorrect += 1;
+
+      const buttons = document.getElementById('quiz-choices').querySelectorAll('button');
+      buttons.forEach((b, i) => {
+        b.disabled = true;
+        if (i === state.quiz.correctIdx) {
+          b.className = 'w-full py-2.5 px-3 rounded-lg border-2 border-emerald-400 bg-emerald-500/25 text-sm font-mono font-black text-emerald-100 text-center';
+        } else if (i === idx && !isCorrect) {
+          b.className = 'w-full py-2.5 px-3 rounded-lg border-2 border-rose-400 bg-rose-500/25 text-sm font-mono font-black text-rose-100 text-center';
+        } else {
+          b.className = 'w-full py-2.5 px-3 rounded-lg border border-slate-700 bg-slate-800/40 text-sm font-mono font-bold text-slate-400 text-center';
+        }
+      });
+
+      const fb = document.getElementById('quiz-feedback');
+      fb.classList.remove('hidden');
+      const r = state.quiz.rangeObj;
+      if (isCorrect) {
+        fb.className = 'shrink-0 rounded-lg p-2.5 text-xs leading-relaxed border bg-emerald-950/80 border-emerald-500 text-emerald-100';
+        fb.innerHTML = `<div class="font-black mb-1">正解！</div>－端子が <strong>${r.label}</strong> なので、最大 ${r.label} の目盛り（${r.stepText}）を読みます。`;
+      } else {
+        fb.className = 'shrink-0 rounded-lg p-2.5 text-xs leading-relaxed border bg-rose-950/80 border-rose-500 text-rose-100';
+        fb.innerHTML = `<div class="font-black mb-1">おしい！正解は ${state.quiz.choices[state.quiz.correctIdx]}</div>－端子が <strong>${r.label}</strong> なので、最大 ${r.label} の段（${r.stepText}）を読みます。`;
+      }
+      updateUI();
+    }
+
+    // ===== 描画：上部実験回路 =====
+    function drawCircuitDiagram(topH) {
+      const M = computeMeasurement();
+      const cx = state.w / 2;
+      const cy = topH * 0.54;
+      const halfW = Math.min(210, state.w * 0.34);
+      const halfH = Math.min(62, topH * 0.32);
+
+      const xL = cx - halfW;
+      const xR = cx + halfW;
+      const yT = cy - halfH;
+      const yB = cy + halfH;
+
+      ctx.save();
+      // 枠背景
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.55)';
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.roundRect(14, 10, state.w - 28, topH - 16, 12);
+      ctx.fill();
+      ctx.stroke();
+
+      // 主回路ワイヤー
+      ctx.strokeStyle = (state.conn === 'wrong-sp' && state.meterType === 'A') ? '#f43f5e' : '#94a3b8';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(xL, yB);
+      ctx.lineTo(xL, yT);
+      ctx.lineTo(xR, yT);
+      ctx.lineTo(xR, yB);
+      ctx.closePath();
+      ctx.stroke();
+
+      // 流れる電流の粒（主回路）
+      const showFlow = M.bulbI > 0.01;
+      if (showFlow) {
+        const pts = [{ x: xL, y: yB }, { x: xL, y: yT }, { x: xR, y: yT }, { x: xR, y: yB }, { x: xL, y: yB }];
+        let total = 0;
+        const lens = [];
+        for (let i = 0; i < 4; i++) {
+          const d = Math.hypot(pts[i + 1].x - pts[i].x, pts[i + 1].y - pts[i].y);
+          lens.push(d); total += d;
+        }
+        const spacing = Math.max(20, Math.min(95, 36 / Math.max(0.18, M.bulbI * 0.9)));
+        const off0 = (state.flowPhase % spacing);
+        for (let dist = off0; dist < total; dist += spacing) {
+          let acc = 0;
+          for (let i = 0; i < 4; i++) {
+            if (dist <= acc + lens[i] || i === 3) {
+              const t = (dist - acc) / lens[i];
+              const px = pts[i].x + (pts[i + 1].x - pts[i].x) * t;
+              const py = pts[i].y + (pts[i + 1].y - pts[i].y) * t;
+              ctx.beginPath();
+              ctx.arc(px, py, 4, 0, Math.PI * 2);
+              ctx.fillStyle = '#38bdf8';
+              ctx.fill();
+              break;
+            }
+            acc += lens[i];
+          }
+        }
+      }
+
+      // 電池（左辺）
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(xL - 16, cy - 10, 32, 20);
+      ctx.strokeStyle = '#fbbf24';
+      ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(xL - 16, cy - 6); ctx.lineTo(xL + 16, cy - 6); ctx.stroke();
+      ctx.lineWidth = 5;
+      ctx.beginPath(); ctx.moveTo(xL - 9, cy + 7); ctx.lineTo(xL + 9, cy + 7); ctx.stroke();
+      ctx.fillStyle = '#fde68a';
+      ctx.font = '800 10px Inter, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText('+', xL + 18, cy - 3);
+      ctx.fillStyle = '#94a3b8';
+      ctx.fillText('−', xL + 14, cy + 12);
+      ctx.fillStyle = '#fbbf24';
+      ctx.textAlign = 'right';
+      ctx.fillText(`${state.voltage.toFixed(1)}V`, xL - 20, cy + 4);
+
+      // 豆電球（右辺）
+      const glow = Math.min(1, M.bulbI / 0.6);
+      if (glow > 0.05) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(xR, cy, 24 + glow * 16, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(250, 204, 21, ${(glow * 0.35).toFixed(2)})`;
+        ctx.fill();
+        ctx.restore();
+      }
+      ctx.beginPath();
+      ctx.arc(xR, cy, 17, 0, Math.PI * 2);
+      ctx.fillStyle = glow > 0.05 ? `rgba(254, 240, 138, ${0.28 + glow * 0.6})` : '#1e293b';
+      ctx.fill();
+      ctx.strokeStyle = glow > 0.05 ? '#fde047' : '#64748b';
+      ctx.lineWidth = 2.4;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(xR - 11, cy - 11); ctx.lineTo(xR + 11, cy + 11);
+      ctx.moveTo(xR + 11, cy - 11); ctx.lineTo(xR - 11, cy + 11);
+      ctx.stroke();
+      ctx.fillStyle = '#e2e8f0';
+      ctx.font = '700 10px "Noto Sans JP", sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText(`${state.resistance}Ω`, xR + 22, cy + 4);
+
+      // 計器（A または V）の配置
+      const meterIsSeries = (state.meterType === 'A' && state.conn !== 'wrong-sp') || (state.meterType === 'V' && state.conn === 'wrong-sp');
+      const mColor = state.meterType === 'A' ? '#38bdf8' : '#fbbf24';
+      let mx = cx, my = yT;
+      if (!meterIsSeries) {
+        // 並列配置（豆電球の両端から分岐）
+        mx = cx + halfW * 0.38;
+        my = cy;
+        ctx.strokeStyle = mColor;
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(xR, yT);
+        ctx.lineTo(mx, yT);
+        ctx.lineTo(mx, my - 18);
+        ctx.moveTo(xR, yB);
+        ctx.lineTo(mx, yB);
+        ctx.lineTo(mx, my + 18);
+        ctx.stroke();
+        // 分岐点ドット
+        [yT, yB].forEach(yy => {
+          ctx.beginPath(); ctx.arc(xR, yy, 4, 0, Math.PI * 2);
+          ctx.fillStyle = mColor; ctx.fill();
+        });
+      }
+
+      // 計器シンボル
+      ctx.beginPath();
+      ctx.arc(mx, my, 18, 0, Math.PI * 2);
+      ctx.fillStyle = '#0f172a';
+      ctx.fill();
+      ctx.strokeStyle = state.conn === 'correct' ? mColor : '#f43f5e';
+      ctx.lineWidth = 2.8;
+      ctx.stroke();
+      ctx.fillStyle = mColor;
+      ctx.font = '900 15px Inter, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(state.meterType, mx, my + 1);
+
+      // ＋ / － 端子マーク（計器の両脇）
+      const plusOnLeft = state.conn !== 'wrong-pol';
+      ctx.font = '800 11px Inter, sans-serif';
+      if (meterIsSeries) {
+        ctx.fillStyle = '#fb7185';
+        ctx.fillText('＋', mx + (plusOnLeft ? -26 : 26), my - 10);
+        ctx.fillStyle = '#cbd5e1';
+        ctx.fillText('－', mx + (plusOnLeft ? 26 : -26), my - 10);
+      } else {
+        ctx.fillStyle = '#fb7185';
+        ctx.fillText('＋', mx - 14, my + (plusOnLeft ? -24 : 24));
+        ctx.fillStyle = '#cbd5e1';
+        ctx.fillText('－', mx - 14, my + (plusOnLeft ? 24 : -24));
+      }
+
+      // ラベル
+      ctx.fillStyle = '#cbd5e1';
+      ctx.font = '700 11px "Noto Sans JP", sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText(meterIsSeries ? '接続：直列' : '接続：並列', 26, 28);
+      ctx.restore();
+    }
+
+    // ===== 描画：大型アナログ計器盤 =====
+    function drawAnalogMeter(yTop, panelH) {
+      const meterType = state.mode === 'quiz' && state.quiz ? state.quiz.meterType : state.meterType;
+      const activeRange = state.mode === 'quiz' && state.quiz ? state.quiz.rangeObj : getRangeObj(state.meterType, state.rangeId);
+      const ranges = RANGES[meterType];
+
+      const panelW = Math.min(540, state.w - 32);
+      const px = (state.w - panelW) / 2;
+      const py = yTop;
+      const ph = panelH - 22;
+
+      ctx.save();
+      // 外枠ケース
+      ctx.fillStyle = '#f8fafc';
+      ctx.strokeStyle = meterType === 'A' ? '#38bdf8' : '#fbbf24';
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.roundRect(px, py, panelW, ph, 16);
+      ctx.fill();
+      ctx.stroke();
+
+      // 目盛りの中心と半径
+      const cx = state.w / 2;
+      const cy = py + ph * 0.78;
+      const rOuter = Math.min(panelW * 0.42, ph * 0.62);
+      const angStart = Math.PI * 1.18;
+      const angEnd = Math.PI * 1.82;
+      const angSpan = angEnd - angStart;
+
+      // 3段の数字ラベルと目盛り線
+      const totalTicks = ranges[0].ticks; // 電流計50, 電圧計30
+      const majorCount = meterType === 'A' ? 5 : 3;
+
+      for (let i = 0; i <= totalTicks; i++) {
+        const t = i / totalTicks;
+        const a = angStart + t * angSpan;
+        const isMajor = (i % (totalTicks / majorCount) === 0);
+        const isMid = (meterType === 'A' && i % 5 === 0 && !isMajor) || (meterType === 'V' && i % 5 === 0 && !isMajor);
+        const len = isMajor ? 16 : isMid ? 11 : 7;
+
+        ctx.strokeStyle = isMajor ? '#0f172a' : '#475569';
+        ctx.lineWidth = isMajor ? 2.2 : 1.2;
+        ctx.beginPath();
+        ctx.moveTo(cx + Math.cos(a) * rOuter, cy + Math.sin(a) * rOuter);
+        ctx.lineTo(cx + Math.cos(a) * (rOuter - len), cy + Math.sin(a) * (rOuter - len));
+        ctx.stroke();
+      }
+
+      // 弧
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.arc(cx, cy, rOuter, angStart, angEnd);
+      ctx.stroke();
+
+      // 各レンジの数字段（接続モードまたはクイズ回答後は選択中の段を強調表示）
+      const highlightRange = (state.mode === 'connect') || (state.quiz && state.quiz.answered);
+      ranges.forEach((rg, rowIdx) => {
+        const isSel = highlightRange && rg.id === activeRange.id;
+        const rText = rOuter - 28 - rowIdx * 19;
+        if (rText < 42) return;
+        ctx.font = isSel ? '900 13px Inter, sans-serif' : '700 11px Inter, sans-serif';
+        ctx.fillStyle = isSel ? (meterType === 'A' ? '#0284c7' : '#d97706') : '#334155';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        rg.majorLabels.forEach((num, idx) => {
+          const t = idx / (rg.majorLabels.length - 1);
+          const a = angStart + t * angSpan;
+          ctx.fillText(String(num), cx + Math.cos(a) * rText, cy + Math.sin(a) * rText);
+        });
+      });
+
+      // 中央シンボル（A / V）
+      ctx.fillStyle = '#0f172a';
+      ctx.font = '900 28px Inter, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(meterType, cx, py + ph * 0.62);
+
+      // 針（0..1、範囲外は少し飛び出す）
+      const nRatio = Math.max(-0.1, Math.min(1.07, state.smoothNeedle));
+      const nAng = angStart + nRatio * angSpan;
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(nAng);
+      ctx.strokeStyle = '#e11d48';
+      ctx.lineWidth = 3.2;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-12, 0);
+      ctx.lineTo(rOuter + 2, 0);
+      ctx.stroke();
+      ctx.restore();
+
+      // 針の軸ピン
+      ctx.beginPath();
+      ctx.arc(cx, cy, 8, 0, Math.PI * 2);
+      ctx.fillStyle = '#0f172a';
+      ctx.fill();
+
+      // 下部の端子イラスト（＋ と 3つの －端子：どれにコードがささっているかを明確化）
+      const ty = py + ph - 18;
+      const termNames = ['+', ...ranges.map(r => r.label)];
+      const termXs = termNames.map((_, idx) => px + panelW * (0.18 + idx * 0.213));
+
+      termNames.forEach((tName, idx) => {
+        const tx = termXs[idx];
+        const isPlus = idx === 0;
+        const isActive = isPlus || tName === activeRange.label;
+        ctx.beginPath();
+        ctx.arc(tx, ty, 9, 0, Math.PI * 2);
+        ctx.fillStyle = isPlus ? '#dc2626' : '#1e293b';
+        ctx.fill();
+        ctx.strokeStyle = isActive ? (isPlus ? '#fca5a5' : '#38bdf8') : '#64748b';
+        ctx.lineWidth = isActive ? 3.2 : 1.5;
+        ctx.stroke();
+
+        // 接続コード
+        if (isActive) {
+          ctx.strokeStyle = isPlus ? '#dc2626' : '#0284c7';
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.moveTo(tx, ty + 9);
+          ctx.lineTo(tx, ty + 20);
+          ctx.stroke();
+        }
+
+        ctx.fillStyle = '#0f172a';
+        ctx.font = '800 10px Inter, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(isPlus ? '＋' : `－${tName}`, tx, ty - 14);
+      });
+
+      ctx.restore();
+    }
+
+    function render() {
+      ctx.save();
+      ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
+      ctx.fillStyle = '#0b1222';
+      ctx.fillRect(0, 0, state.w, state.h);
+
+      if (state.mode === 'connect') {
+        const topH = Math.max(150, Math.min(205, state.h * 0.37));
+        drawCircuitDiagram(topH);
+        drawAnalogMeter(topH + 4, state.h - topH - 12);
+      } else {
+        drawAnalogMeter(18, state.h - 32);
+      }
+
+      ctx.restore();
+    }
+
+    let lastTime = performance.now();
+    function tick(now) {
+      requestAnimationFrame(tick);
+      const dt = Math.min((now - lastTime) / 1000, 0.05);
+      lastTime = now;
+
+      state.smoothNeedle += (state.needleRatio - state.smoothNeedle) * Math.min(1, dt * 10);
+      state.flowPhase += dt * 42;
+      render();
+    }
+
+    // ===== UI イベント =====
+    document.getElementById('mode-connect').addEventListener('click', () => {
+      state.mode = 'connect';
+      updateUI();
+    });
+    document.getElementById('mode-quiz').addEventListener('click', () => {
+      state.mode = 'quiz';
+      generateQuiz();
+    });
+
+    document.getElementById('meter-a').addEventListener('click', () => {
+      state.meterType = 'A';
+      state.rangeId = '500mA';
+      rebuildRangeButtons();
+      updateUI();
+    });
+    document.getElementById('meter-v').addEventListener('click', () => {
+      state.meterType = 'V';
+      state.rangeId = '15V';
+      rebuildRangeButtons();
+      updateUI();
+    });
+
+    document.getElementById('conn-correct').addEventListener('click', () => { state.conn = 'correct'; updateUI(); });
+    document.getElementById('conn-wrong-sp').addEventListener('click', () => { state.conn = 'wrong-sp'; updateUI(); });
+    document.getElementById('conn-wrong-pol').addEventListener('click', () => { state.conn = 'wrong-pol'; updateUI(); });
+
+    document.getElementById('slider-v').addEventListener('input', (e) => { state.voltage = Number(e.target.value); updateUI(); });
+    document.getElementById('slider-r').addEventListener('input', (e) => { state.resistance = Number(e.target.value); updateUI(); });
+    document.getElementById('tog-answer').addEventListener('click', () => { state.showAnswer = !state.showAnswer; updateUI(); });
+    document.getElementById('btn-next-quiz').addEventListener('click', generateQuiz);
+
+    function resize() {
+      const rect = canvas.parentElement.getBoundingClientRect();
+      state.dpr = Math.min(window.devicePixelRatio || 1, 2);
+      state.w = Math.max(300, rect.width);
+      state.h = Math.max(280, rect.height);
+      canvas.width = Math.round(state.w * state.dpr);
+      canvas.height = Math.round(state.h * state.dpr);
+    }
+    window.addEventListener('resize', resize);
+
+    rebuildRangeButtons();
+    resize();
+    updateUI();
+    requestAnimationFrame(tick);
+  </script>
+</body>
+</html>

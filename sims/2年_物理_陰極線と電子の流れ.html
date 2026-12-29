@@ -1,0 +1,1034 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>陰極線と電子の流れシミュレータ | 中学2年理科</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & Noto Sans JP -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;700;800&family=Noto+Sans+JP:wght@400;500;700;900&display=swap" rel="stylesheet">
+  <!-- Three.js (r128) & OrbitControls -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0; height: 100%;
+      font-family: 'Inter', 'Noto Sans JP', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #0f172a; color: #f1f5f9;
+      overflow: hidden; user-select: none; -webkit-user-select: none;
+    }
+    input[type="range"].sci-slider {
+      -webkit-appearance: none; appearance: none;
+      width: 100%; height: 10px; border-radius: 9999px;
+      background: #334155; outline: none; cursor: pointer;
+    }
+    input[type="range"].sci-slider::-webkit-slider-thumb {
+      -webkit-appearance: none; appearance: none;
+      width: 24px; height: 24px; border-radius: 50%;
+      background: #38bdf8; border: 3px solid #0f172a;
+      box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.45), 0 2px 6px rgba(0,0,0,0.45);
+      cursor: pointer;
+    }
+    input[type="range"].sci-slider::-moz-range-thumb {
+      width: 24px; height: 24px; border-radius: 50%;
+      background: #38bdf8; border: 3px solid #0f172a; cursor: pointer;
+    }
+    .seg-btn.active, .toggle-btn.active {
+      background: rgba(56, 189, 248, 0.22);
+      border-color: #38bdf8; color: #e0f2fe;
+      box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.35);
+    }
+    canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+    .panel-scroll::-webkit-scrollbar { width: 6px; }
+    .panel-scroll::-webkit-scrollbar-thumb { background: #475569; border-radius: 999px; }
+  </style>
+</head>
+<body class="h-[100dvh] w-screen flex flex-col bg-[#0f172a] text-slate-100">
+
+  <!-- コンパクトヘッダー -->
+  <header class="shrink-0 bg-[#1e293b]/95 border-b border-slate-700 px-3 sm:px-4 py-2">
+    <div class="max-w-7xl mx-auto flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-emerald-400 to-sky-500 flex items-center justify-center shadow shrink-0">
+          <svg class="w-5 h-5 text-slate-950" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 12h14"></path>
+            <path d="M13 8l4 4-4 4"></path>
+            <circle cx="19" cy="12" r="2"></circle>
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-sm sm:text-base font-bold text-slate-100 leading-tight truncate">陰極線と電子の流れシミュレータ</h1>
+          <p class="text-[11px] text-slate-400 leading-tight truncate">クルックス管の実験で「電流の正体＝マイナスの電子の流れ」を立体で確認しよう</p>
+        </div>
+      </div>
+      <div class="hidden sm:flex items-center gap-1.5 text-[11px] shrink-0">
+        <span class="px-2 py-0.5 rounded bg-emerald-500/20 border border-emerald-500/40 text-emerald-200 font-bold">陰極線（電子）</span>
+        <span class="px-2 py-0.5 rounded bg-amber-500/20 border border-amber-500/40 text-amber-200 font-bold">電流の向き（逆）</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- メイン -->
+  <main class="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden">
+    <!-- 3D領域 -->
+    <section id="canvas-wrap" class="relative flex-1 min-h-[280px] bg-[#0b1222] overflow-hidden">
+      <!-- 視点ボタン -->
+      <div class="absolute top-2.5 left-2.5 z-10 flex flex-wrap gap-1.5">
+        <button data-view="iso" class="view-btn px-2.5 py-1.5 rounded-lg bg-[#1e293b]/85 border border-slate-600 hover:border-sky-400 text-[11px] sm:text-xs font-bold text-slate-100 backdrop-blur">斜め立体</button>
+        <button data-view="front" class="view-btn px-2.5 py-1.5 rounded-lg bg-[#1e293b]/85 border border-slate-600 hover:border-sky-400 text-[11px] sm:text-xs font-bold text-slate-100 backdrop-blur">正面から</button>
+        <button data-view="top" class="view-btn px-2.5 py-1.5 rounded-lg bg-[#1e293b]/85 border border-slate-600 hover:border-sky-400 text-[11px] sm:text-xs font-bold text-slate-100 backdrop-blur">上から</button>
+        <button data-view="side" class="view-btn px-2.5 py-1.5 rounded-lg bg-[#1e293b]/85 border border-slate-600 hover:border-sky-400 text-[11px] sm:text-xs font-bold text-slate-100 backdrop-blur">横から</button>
+      </div>
+
+      <!-- 状態バッジ -->
+      <div id="status-badge" class="absolute top-12 left-2.5 z-10 pointer-events-none px-2.5 py-1.5 rounded-lg bg-[#0f172a]/88 border border-slate-700 text-[11px] sm:text-xs font-bold text-slate-100 backdrop-blur"></div>
+
+      <!-- 注釈 -->
+      <div class="absolute bottom-2 left-2.5 z-10 pointer-events-none text-[10px] sm:text-[11px] text-slate-400 bg-[#0f172a]/70 px-2 py-0.5 rounded">
+        ※見やすくするためクルックス管・電子の粒・曲がり具合・矢印はデフォルメされています。ドラッグで回転できます。
+      </div>
+    </section>
+
+    <!-- 操作パネル -->
+    <aside class="panel-scroll shrink-0 lg:w-80 bg-[#1e293b] border-t lg:border-t-0 lg:border-l border-slate-700 p-3 overflow-y-auto flex flex-col gap-3 max-h-[42dvh] lg:max-h-none">
+
+      <!-- 電源スイッチ -->
+      <button id="btn-power" class="shrink-0 w-full py-2.5 px-3 rounded-xl border-2 border-emerald-400 bg-emerald-500/20 hover:bg-emerald-500/30 text-xs sm:text-sm font-black text-emerald-100 active:scale-[0.98] transition shadow">
+        高圧電源：オン（陰極線を出す）
+      </button>
+
+      <!-- 実験モード切替 -->
+      <div class="shrink-0">
+        <div class="text-xs font-bold text-slate-300 mb-1.5">観察するクルックス管</div>
+        <div class="grid grid-cols-2 gap-1.5">
+          <button id="mode-tube" class="seg-btn active px-2 py-2 rounded-lg border border-slate-600 bg-slate-800/70 text-[11px] font-bold text-slate-100 transition">スリット・電極板つき</button>
+          <button id="mode-cross" class="seg-btn px-2 py-2 rounded-lg border border-slate-600 bg-slate-800/70 text-[11px] font-bold text-slate-100 transition">十字の影（直進性）</button>
+        </div>
+      </div>
+
+      <!-- ドラッグ磁石（常設・全モード共通） -->
+      <div class="shrink-0 rounded-lg bg-slate-900/50 border border-slate-700/80 p-2.5 flex flex-col gap-2">
+        <div class="flex items-center justify-between text-xs">
+          <span class="font-bold text-sky-200">U字形磁石（3Dでドラッグ可）</span>
+          <span id="val-mag-prox" class="font-mono text-sky-300 font-bold">影響なし</span>
+        </div>
+        <button id="btn-flip-mag" class="w-full py-2 px-3 rounded-lg border border-sky-500/60 bg-sky-500/15 hover:bg-sky-500/25 text-xs font-bold text-sky-100 active:scale-[0.98] transition">
+          N／Sを入れ替え（現在：<span id="txt-mag">奥N・手前S</span>）
+        </button>
+        <div class="grid grid-cols-2 gap-1.5">
+          <button id="btn-mag-near" class="py-1.5 px-2 rounded-lg border border-slate-600 bg-slate-800 hover:bg-slate-700 text-[11px] font-bold text-slate-100 active:scale-[0.98] transition">管をまたぐ</button>
+          <button id="btn-mag-home" class="py-1.5 px-2 rounded-lg border border-slate-600 bg-slate-800 hover:bg-slate-700 text-[11px] font-bold text-slate-200 active:scale-[0.98] transition">端に戻す</button>
+        </div>
+      </div>
+
+      <!-- 電界用コントロール（スリット・電極板つき時） -->
+      <div id="ctrl-electric" class="shrink-0 rounded-lg bg-slate-900/50 border border-slate-700/80 p-2.5 flex flex-col gap-2.5">
+        <button id="btn-flip-plate" class="w-full py-2 px-3 rounded-lg border border-rose-500/60 bg-rose-500/15 hover:bg-rose-500/25 text-xs font-bold text-rose-100 active:scale-[0.98] transition">
+          電極板の＋／－を反転（現在：<span id="txt-plate">上が＋</span>）
+        </button>
+        <div>
+          <div class="flex items-center justify-between text-xs mb-1">
+            <span class="font-bold text-slate-300">電極板の電圧</span>
+            <span id="val-plate-v" class="font-mono text-sky-300 font-bold">0</span>
+          </div>
+          <input id="slider-plate-v" type="range" min="0" max="3" step="0.1" value="0" class="sci-slider">
+        </div>
+      </div>
+
+      <!-- 矢印表示トグル -->
+      <div class="shrink-0">
+        <div class="text-xs font-bold text-slate-300 mb-1.5">矢印の表示</div>
+        <div class="grid grid-cols-2 gap-1.5">
+          <button id="tog-e" class="toggle-btn active px-2 py-2 rounded-lg border border-slate-600 bg-slate-800/70 text-xs font-bold text-emerald-200 transition">電子の向き</button>
+          <button id="tog-i" class="toggle-btn active px-2 py-2 rounded-lg border border-slate-600 bg-slate-800/70 text-xs font-bold text-amber-200 transition">電流の向き</button>
+          <button id="tog-b" class="toggle-btn active px-2 py-2 rounded-lg border border-slate-600 bg-slate-800/70 text-xs font-bold text-sky-200 transition">磁界 B</button>
+          <button id="tog-f" class="toggle-btn active px-2 py-2 rounded-lg border border-slate-600 bg-slate-800/70 text-xs font-bold text-rose-200 transition">力 F</button>
+        </div>
+      </div>
+
+      <!-- 観察のポイント -->
+      <div id="hint-box" class="shrink-0 rounded-lg bg-sky-950/40 border border-sky-700/50 p-2.5 text-[11px] sm:text-xs leading-relaxed text-slate-200"></div>
+    </aside>
+  </main>
+
+  <script>
+    // ===== Three.js 初期化 =====
+    const wrap = document.getElementById('canvas-wrap');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color('#0b1222');
+
+    const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 100);
+    camera.position.set(1.6, 2.1, 13.0);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    wrap.appendChild(renderer.domElement);
+
+    const controls = new THREE.OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.08;
+    controls.minDistance = 5;
+    controls.maxDistance = 24;
+    controls.target.set(-0.1, -0.55, 0.2);
+
+    scene.add(new THREE.AmbientLight(0xffffff, 0.68));
+    const dl1 = new THREE.DirectionalLight(0xffffff, 0.82);
+    dl1.position.set(6, 10, 9);
+    scene.add(dl1);
+    const dl2 = new THREE.DirectionalLight(0x93c5fd, 0.35);
+    dl2.position.set(-6, -4, -6);
+    scene.add(dl2);
+
+    // ===== 状態 =====
+    const MAG_HOME = { x: 5.55, y: -2.35, z: 0 };
+    const MAG_NEAR = { x: 0.1, y: 0.0, z: 0 };
+    const state = {
+      powerOn: true,
+      mode: 'tube',           // 'tube' (スリット・電極板つき) | 'cross' (十字の影)
+      plateDir: 1,            // +1: 上＋・下－（電子は上へ曲がる）
+      plateV: 0.0,            // 0〜3（初期は直進）
+      magBackIsN: true,       // true: 奥N・手前S（B=+Z → 上向き）, false: 手前N・奥S（B=-Z → 下向き）
+      magPos: { x: MAG_HOME.x, y: MAG_HOME.y, z: MAG_HOME.z },
+      magTargetPos: null,     // ワンタップ移動の補間先
+      draggingMagnet: false,
+      showE: true,
+      showI: true,
+      showB: true,
+      showF: true
+    };
+
+    // ===== 高解像度・自動幅ラベルスプライト（にじみ・引き伸ばし防止） =====
+    function makeLabelSprite(text, bgColor, heightWorld = 0.56) {
+      const fontSize = 54;
+      const font = `700 ${fontSize}px Inter, "Noto Sans JP", sans-serif`;
+      const padX = 34;
+      const padY = 20;
+
+      const c = document.createElement('canvas');
+      const mCtx = c.getContext('2d');
+      mCtx.font = font;
+      const tw = Math.ceil(mCtx.measureText(text).width);
+      const cw = Math.max(120, tw + padX * 2);
+      const ch = fontSize + padY * 2;
+      c.width = cw;
+      c.height = ch;
+
+      const g = c.getContext('2d');
+      g.fillStyle = bgColor;
+      g.beginPath();
+      g.roundRect(6, 6, cw - 12, ch - 12, 22);
+      g.fill();
+      g.strokeStyle = 'rgba(255,255,255,0.78)';
+      g.lineWidth = 5;
+      g.stroke();
+
+      g.fillStyle = '#ffffff';
+      g.font = font;
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillText(text, cw / 2, ch / 2 + 2);
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.minFilter = THREE.LinearFilter;
+      tex.magFilter = THREE.LinearFilter;
+      tex.generateMipmaps = false;
+
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }));
+      sp.scale.set(heightWorld * (cw / ch), heightWorld, 1);
+      return sp;
+    }
+
+    // ===== 太い3D矢印生成ヘルパー =====
+    function createThickArrow(color, shaftR = 0.055, headR = 0.16, headLen = 0.4) {
+      const g = new THREE.Group();
+      const mat = new THREE.MeshStandardMaterial({
+        color,
+        emissive: color,
+        emissiveIntensity: 0.42,
+        roughness: 0.25
+      });
+      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(shaftR, shaftR, 1, 14), mat);
+      const head = new THREE.Mesh(new THREE.ConeGeometry(headR, headLen, 16), mat);
+      g.add(shaft, head);
+      const up = new THREE.Vector3(0, 1, 0);
+      g.userData = {
+        setDirection(dir) {
+          g.quaternion.setFromUnitVectors(up, dir.clone().normalize());
+        },
+        setLength(totalLen, hLen = headLen) {
+          const sLen = Math.max(0.05, totalLen - hLen);
+          shaft.scale.set(1, sLen, 1);
+          shaft.position.y = sLen / 2;
+          head.position.y = sLen + hLen / 2;
+          head.scale.set(1, hLen / headLen, 1);
+        }
+      };
+      g.userData.setLength(1.6);
+      return g;
+    }
+
+    // ===== 実験台と木製スタンド =====
+    const tableMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(14.6, 0.26, 8.2),
+      new THREE.MeshStandardMaterial({ color: 0x162033, roughness: 0.85, metalness: 0.1 })
+    );
+    tableMesh.position.set(-0.2, -3.08, 0.3);
+    scene.add(tableMesh);
+
+    const tableEdge = new THREE.LineSegments(
+      new THREE.EdgesGeometry(new THREE.BoxGeometry(14.6, 0.26, 8.2)),
+      new THREE.LineBasicMaterial({ color: 0x334155 })
+    );
+    tableEdge.position.copy(tableMesh.position);
+    scene.add(tableEdge);
+
+    // 木製風クルックス管スタンド
+    const woodMat = new THREE.MeshStandardMaterial({ color: 0x6b442a, roughness: 0.72, metalness: 0.05 });
+    const metalMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.7, roughness: 0.3 });
+    const darkMetalMat = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.65, roughness: 0.38 });
+
+    const standBase = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.22, 2.2), woodMat);
+    standBase.position.set(-0.55, -2.84, 0);
+    scene.add(standBase);
+
+    // 左ネック支持柱とクランプ
+    const leftPost = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 2.22, 16), darkMetalMat);
+    leftPost.position.set(-3.15, -1.62, 0);
+    const leftClamp = new THREE.Mesh(new THREE.TorusGeometry(0.6, 0.075, 10, 28, Math.PI * 1.15), darkMetalMat);
+    leftClamp.rotation.y = Math.PI / 2;
+    leftClamp.rotation.z = Math.PI * 0.92;
+    leftClamp.position.set(-3.15, 0, 0);
+    scene.add(leftPost, leftClamp);
+
+    // 右ガラス球支持柱と受け皿
+    const rightPost = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 1.06, 16), darkMetalMat);
+    rightPost.position.set(1.95, -2.2, 0);
+    const rightSaddle = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.22, 0.16, 18), woodMat);
+    rightSaddle.position.set(1.95, -1.72, 0);
+    scene.add(rightPost, rightSaddle);
+
+    // ===== クルックス管本体（LatheGeometry による洋ナシ・ベル型ガラス管） =====
+    const lathePts = [
+      new THREE.Vector2(0.01, -4.60),
+      new THREE.Vector2(0.28, -4.57),
+      new THREE.Vector2(0.48, -4.46),
+      new THREE.Vector2(0.56, -4.30),
+      new THREE.Vector2(0.56, -2.55),
+      new THREE.Vector2(0.62, -2.30),
+      new THREE.Vector2(0.86, -1.90),
+      new THREE.Vector2(1.18, -1.40),
+      new THREE.Vector2(1.46, -0.75),
+      new THREE.Vector2(1.64, -0.05),
+      new THREE.Vector2(1.72, 0.70),
+      new THREE.Vector2(1.72, 2.35),
+      new THREE.Vector2(1.68, 2.85),
+      new THREE.Vector2(1.56, 3.28),
+      new THREE.Vector2(1.30, 3.60),
+      new THREE.Vector2(0.88, 3.80),
+      new THREE.Vector2(0.42, 3.90),
+      new THREE.Vector2(0.01, 3.93)
+    ];
+    const glassGeo = new THREE.LatheGeometry(lathePts, 44);
+    glassGeo.rotateZ(-Math.PI / 2); // Y軸回転体を +X 向きへ倒す
+
+    const glassMat = new THREE.MeshPhongMaterial({
+      color: 0xcceeff,
+      emissive: 0x0b253a,
+      specular: 0xffffff,
+      shininess: 110,
+      transparent: true,
+      opacity: 0.17,
+      side: THREE.DoubleSide,
+      depthWrite: false
+    });
+    const glassTube = new THREE.Mesh(glassGeo, glassMat);
+    scene.add(glassTube);
+
+    // 左端の金属キャップ（陰極端子）
+    const cathodeCap = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.38, 0.28, 24), metalMat);
+    cathodeCap.rotation.z = Math.PI / 2;
+    cathodeCap.position.set(-4.62, 0, 0);
+    const cathodePlug = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.24, 16), new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.35 }));
+    cathodePlug.rotation.z = Math.PI / 2;
+    cathodePlug.position.set(-4.84, 0, 0);
+    scene.add(cathodeCap, cathodePlug);
+
+    // 下側右寄りの陽極ガラス枝管＋金属端子
+    const anodeStem = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 0.42, 16), glassMat);
+    anodeStem.position.set(3.15, -1.62, 0);
+    const anodeCap = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.18, 16), new THREE.MeshStandardMaterial({ color: 0xe11d48, metalness: 0.45, roughness: 0.3 }));
+    anodeCap.position.set(3.15, -1.86, 0);
+    scene.add(anodeStem, anodeCap);
+
+    // 陰極板（管内左 －）
+    const cathode = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.38, 0.38, 0.12, 24),
+      new THREE.MeshStandardMaterial({ color: 0x0284c7, emissive: 0x0369a1, emissiveIntensity: 0.35, metalness: 0.65, roughness: 0.28 })
+    );
+    cathode.rotation.z = Math.PI / 2;
+    cathode.position.x = -3.85;
+    const cathodeRod = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.72, 12), metalMat);
+    cathodeRod.rotation.z = Math.PI / 2;
+    cathodeRod.position.x = -4.22;
+    scene.add(cathode, cathodeRod);
+
+    // ネック出口のスリット板（陰極線を細く絞る）
+    const slitGroup = new THREE.Group();
+    slitGroup.position.x = -2.35;
+    const slitRing = new THREE.Mesh(new THREE.TorusGeometry(0.56, 0.045, 10, 28), darkMetalMat);
+    slitRing.rotation.y = Math.PI / 2;
+    const slitTop = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.42, 0.96), metalMat);
+    slitTop.position.y = 0.29;
+    const slitBot = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.42, 0.96), metalMat);
+    slitBot.position.y = -0.29;
+    slitGroup.add(slitRing, slitTop, slitBot);
+    scene.add(slitGroup);
+
+    // 陽極リング（管内右下 ＋接続）
+    const anode = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.24, 0.24, 0.12, 20),
+      new THREE.MeshStandardMaterial({ color: 0xe11d48, emissive: 0x9f1239, emissiveIntensity: 0.35, metalness: 0.6, roughness: 0.3 })
+    );
+    anode.position.set(3.15, -1.35, 0);
+    scene.add(anode);
+
+    // 内部蛍光板（電界・磁界モード時のみ表示、目盛り付き）
+    const phosphorCanvas = document.createElement('canvas');
+    phosphorCanvas.width = 512;
+    phosphorCanvas.height = 256;
+    const pCtx = phosphorCanvas.getContext('2d');
+    pCtx.fillStyle = 'rgba(15, 38, 34, 0.85)';
+    pCtx.fillRect(0, 0, 512, 256);
+    pCtx.strokeStyle = 'rgba(110, 231, 183, 0.22)';
+    pCtx.lineWidth = 2;
+    for (let gx = 32; gx < 512; gx += 48) {
+      pCtx.beginPath(); pCtx.moveTo(gx, 0); pCtx.lineTo(gx, 256); pCtx.stroke();
+    }
+    for (let gy = 32; gy < 256; gy += 32) {
+      pCtx.beginPath(); pCtx.moveTo(0, gy); pCtx.lineTo(512, gy); pCtx.stroke();
+    }
+    pCtx.strokeStyle = 'rgba(110, 231, 183, 0.52)';
+    pCtx.lineWidth = 2.5;
+    pCtx.beginPath(); pCtx.moveTo(0, 128); pCtx.lineTo(512, 128); pCtx.stroke();
+    const phosphorScreen = new THREE.Mesh(
+      new THREE.PlaneGeometry(5.2, 2.0),
+      new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(phosphorCanvas), transparent: true, opacity: 0.72, side: THREE.DoubleSide })
+    );
+    phosphorScreen.position.set(0.55, 0, -0.14);
+    scene.add(phosphorScreen);
+
+    // ===== 高圧電源装置（誘導コイル）と電源コード =====
+    const psuGroup = new THREE.Group();
+    psuGroup.position.set(-3.2, -2.28, 2.45);
+    const psuBody = new THREE.Mesh(
+      new THREE.BoxGeometry(2.45, 1.32, 1.25),
+      new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45, metalness: 0.35 })
+    );
+    const psuFace = new THREE.Mesh(
+      new THREE.BoxGeometry(2.3, 1.15, 0.06),
+      new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5, metalness: 0.25 })
+    );
+    psuFace.position.z = 0.62;
+    const psuLed = new THREE.Mesh(
+      new THREE.SphereGeometry(0.08, 12, 12),
+      new THREE.MeshStandardMaterial({ color: 0x34d399, emissive: 0x10b981, emissiveIntensity: 1.0 })
+    );
+    psuLed.position.set(0, 0.32, 0.66);
+
+    // 出力端子ポスト（左：－、右：＋）
+    const psuNegPost = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.09, 0.11, 0.24, 14),
+      new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.35, metalness: 0.4 })
+    );
+    psuNegPost.position.set(-0.82, 0.72, 0.15);
+    const psuPosPost = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.09, 0.11, 0.24, 14),
+      new THREE.MeshStandardMaterial({ color: 0xe11d48, roughness: 0.35, metalness: 0.4 })
+    );
+    psuPosPost.position.set(0.82, 0.72, 0.15);
+    psuGroup.add(psuBody, psuFace, psuLed, psuNegPost, psuPosPost);
+
+    const psuLabel = makeLabelSprite('高圧電源', 'rgba(15, 23, 42, 0.94)', 0.44);
+    psuLabel.position.set(0, 0.0, 0.72);
+    psuGroup.add(psuLabel);
+    const psuNegLbl = makeLabelSprite('－', 'rgba(2, 132, 199, 0.94)', 0.3);
+    psuNegLbl.position.set(-0.82, 0.95, 0.35);
+    const psuPosLbl = makeLabelSprite('＋', 'rgba(225, 29, 72, 0.94)', 0.3);
+    psuPosLbl.position.set(0.82, 0.95, 0.35);
+    psuGroup.add(psuNegLbl, psuPosLbl);
+    scene.add(psuGroup);
+
+    // 曲線コード生成ヘルパー
+    function makeCable(points, colorHex, radius = 0.048) {
+      const curve = new THREE.CatmullRomCurve3(points);
+      const mat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.55, metalness: 0.15 });
+      return new THREE.Mesh(new THREE.TubeGeometry(curve, 36, radius, 10, false), mat);
+    }
+
+    // 陰極コード（高圧電源 － → 左端陰極キャップ）
+    const cathodeCable = makeCable([
+      new THREE.Vector3(-4.02, -1.52, 2.6),
+      new THREE.Vector3(-4.85, -1.75, 2.1),
+      new THREE.Vector3(-5.25, -1.05, 0.95),
+      new THREE.Vector3(-5.05, -0.08, 0.12),
+      new THREE.Vector3(-4.86, 0, 0)
+    ], 0x0284c7, 0.05);
+    scene.add(cathodeCable);
+
+    // 陽極コード（高圧電源 ＋ → 右下の陽極枝管端子）
+    const anodeCable = makeCable([
+      new THREE.Vector3(-2.38, -1.52, 2.6),
+      new THREE.Vector3(-1.35, -2.65, 2.55),
+      new THREE.Vector3(1.1, -2.82, 2.15),
+      new THREE.Vector3(2.85, -2.65, 1.05),
+      new THREE.Vector3(3.15, -1.88, 0)
+    ], 0xe11d48, 0.05);
+    scene.add(anodeCable);
+
+    const lblCathode = makeLabelSprite('陰極（－）', 'rgba(2, 132, 199, 0.94)', 0.52);
+    lblCathode.position.set(-3.85, 1.15, 0);
+    const lblAnode = makeLabelSprite('陽極（＋）', 'rgba(225, 29, 72, 0.94)', 0.52);
+    lblAnode.position.set(3.45, -2.25, 0.25);
+    scene.add(lblCathode, lblAnode);
+
+    // ===== 1. 電界モード用（上下の電極板＋ガラス枝管＋補助端子コード） =====
+    const electricGroup = new THREE.Group();
+    const platePosMat = new THREE.MeshStandardMaterial({ color: 0xe11d48, roughness: 0.35, metalness: 0.4 });
+    const plateNegMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.35, metalness: 0.4 });
+
+    const topPlate = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.14, 1.65), platePosMat);
+    topPlate.position.set(0.1, 1.08, 0);
+    const botPlate = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.14, 1.65), plateNegMat);
+    botPlate.position.set(0.1, -1.08, 0);
+
+    // ガラス管を貫く上下リード＋金属端子
+    const topStem = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.85, 12), metalMat);
+    topStem.position.set(0.1, 1.52, 0);
+    const topCap = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.18, 16), platePosMat);
+    topCap.position.set(0.1, 1.96, 0);
+    const botStem = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.85, 12), metalMat);
+    botStem.position.set(0.1, -1.52, 0);
+    const botCap = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.18, 16), plateNegMat);
+    botCap.position.set(0.1, -1.96, 0);
+    electricGroup.add(topPlate, botPlate, topStem, topCap, botStem, botCap);
+
+    // 偏向電圧用の補助端子台（手前右寄り）
+    const defBox = new THREE.Mesh(
+      new THREE.BoxGeometry(1.5, 0.55, 0.85),
+      new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5, metalness: 0.3 })
+    );
+    defBox.position.set(0.1, -2.67, 2.55);
+    const defPostTop = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.2, 12), platePosMat);
+    defPostTop.position.set(-0.32, -2.32, 2.55);
+    const defPostBot = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.2, 12), plateNegMat);
+    defPostBot.position.set(0.52, -2.32, 2.55);
+    electricGroup.add(defBox, defPostTop, defPostBot);
+
+    const defBoxLbl = makeLabelSprite('電極板の電源', 'rgba(15, 23, 42, 0.92)', 0.32);
+    defBoxLbl.position.set(0.1, -2.65, 3.06);
+    electricGroup.add(defBoxLbl);
+
+    // 上下電極板への電源コード（極性反転で赤⇔青が入れ替わる）
+    const topPlateCable = makeCable([
+      new THREE.Vector3(-0.32, -2.28, 2.55),
+      new THREE.Vector3(-0.65, -2.15, 2.1),
+      new THREE.Vector3(-0.95, 0.15, 2.18),
+      new THREE.Vector3(-0.55, 1.98, 1.25),
+      new THREE.Vector3(0.1, 1.96, 0)
+    ], 0xe11d48, 0.042);
+    const botPlateCable = makeCable([
+      new THREE.Vector3(0.52, -2.28, 2.55),
+      new THREE.Vector3(0.65, -2.42, 1.65),
+      new THREE.Vector3(0.42, -2.28, 0.72),
+      new THREE.Vector3(0.1, -1.96, 0)
+    ], 0x0284c7, 0.042);
+    electricGroup.add(topPlateCable, botPlateCable);
+
+    const topPlateLbl = makeLabelSprite('＋', 'rgba(225, 29, 72, 0.94)', 0.5);
+    const botPlateLbl = makeLabelSprite('－', 'rgba(2, 132, 199, 0.94)', 0.5);
+    topPlateLbl.position.set(2.15, 1.08, 0);
+    botPlateLbl.position.set(2.15, -1.08, 0);
+    electricGroup.add(topPlateLbl, botPlateLbl);
+    scene.add(electricGroup);
+
+    // ===== 2. 実験台の右端に置く「クルックス管をまたげるドラッグ可能なU字形磁石」 =====
+    // 待機マット（磁石置き場）
+    const magMatBase = new THREE.Mesh(
+      new THREE.BoxGeometry(2.2, 0.08, 5.2),
+      new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.85, metalness: 0.1 })
+    );
+    magMatBase.position.set(MAG_HOME.x, -2.91, 0);
+    const magMatEdge = new THREE.LineSegments(
+      new THREE.EdgesGeometry(new THREE.BoxGeometry(2.2, 0.08, 5.2)),
+      new THREE.LineBasicMaterial({ color: 0x38bdf8 })
+    );
+    magMatEdge.position.copy(magMatBase.position);
+    const magPadLbl = makeLabelSprite('磁石置き場', 'rgba(15, 23, 42, 0.9)', 0.34);
+    magPadLbl.position.set(MAG_HOME.x, -2.72, 2.85);
+    scene.add(magMatBase, magMatEdge, magPadLbl);
+
+    // U字形磁石本体（z=0 をまたぎ、ガラス球や上部電極端子をよけて挟める寸法）
+    const magnetGroup = new THREE.Group();
+    magnetGroup.position.set(state.magPos.x, state.magPos.y, state.magPos.z);
+
+    const magFrontMat = new THREE.MeshStandardMaterial({
+      color: 0x0284c7,
+      transparent: true,
+      opacity: 0.38,
+      roughness: 0.3,
+      metalness: 0.35
+    });
+
+    const poleGeo = new THREE.BoxGeometry(1.5, 2.85, 0.56);
+    const magBackPole = new THREE.Mesh(poleGeo, platePosMat);  // 奥の極 (z = -2.15)
+    magBackPole.position.set(0, 0.875, -2.15);
+    const magFrontPole = new THREE.Mesh(poleGeo, magFrontMat); // 手前の極 (z = +2.15, 半透明でビーム視認)
+    magFrontPole.position.set(0, 0.875, 2.15);
+
+    const bridgeGeo = new THREE.BoxGeometry(1.5, 0.52, 2.43);
+    const magBackBridge = new THREE.Mesh(bridgeGeo, platePosMat);  // 奥側アーチ半分
+    magBackBridge.position.set(0, 2.42, -1.215);
+    const magFrontBridge = new THREE.Mesh(bridgeGeo, plateNegMat); // 手前側アーチ半分
+    magFrontBridge.position.set(0, 2.42, 1.215);
+
+    magnetGroup.add(magBackPole, magFrontPole, magBackBridge, magFrontBridge);
+
+    const magBackLbl = makeLabelSprite('N極', 'rgba(225, 29, 72, 0.95)', 0.46);
+    magBackLbl.position.set(0, 1.65, -2.55);
+    const magFrontLbl = makeLabelSprite('S極', 'rgba(2, 132, 199, 0.95)', 0.46);
+    magFrontLbl.position.set(0, 1.65, 2.55);
+    magnetGroup.add(magBackLbl, magFrontLbl);
+
+    // U字のどこをつかんでもドラッグしやすい透明ヒットボックス
+    const magHitbox = new THREE.Mesh(
+      new THREE.BoxGeometry(2.1, 3.3, 5.2),
+      new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
+    );
+    magHitbox.position.set(0, 1.0, 0);
+    magnetGroup.add(magHitbox);
+
+    // 磁石を管にまたがせたときに両極の間へ表示する磁界矢印 B
+    const bArrowsGroup = new THREE.Group();
+    const bArrows = [];
+    for (let ox of [-0.45, 0, 0.45]) {
+      const a = createThickArrow(0x38bdf8, 0.04, 0.12, 0.3);
+      bArrowsGroup.add(a);
+      bArrows.push({ arrow: a, ox });
+    }
+    magnetGroup.add(bArrowsGroup);
+    scene.add(magnetGroup);
+
+    // ===== 3. 十字の影モード用（支柱・蝶番付きマルタ十字板＋右端ドーム蛍光面） =====
+    const crossGroup = new THREE.Group();
+    const crossMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.78, roughness: 0.24 });
+    const crossBarV = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.65, 0.32), crossMat);
+    const crossBarH = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.32, 1.65), crossMat);
+    crossBarV.position.set(0.72, 0, 0);
+    crossBarH.position.set(0.72, 0, 0);
+    // 十字を支える金属支柱・蝶番
+    const crossStem = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 1.0, 12), darkMetalMat);
+    crossStem.position.set(0.72, -1.25, 0);
+    const crossHinge = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.22, 0.28), metalMat);
+    crossHinge.position.set(0.72, -1.62, 0);
+    crossGroup.add(crossBarV, crossBarH, crossStem, crossHinge);
+
+    // 蛍光面キャンバス（十字の影をリアルタイムに描画）
+    const screenCanvas = document.createElement('canvas');
+    screenCanvas.width = 256;
+    screenCanvas.height = 256;
+    const screenCtx = screenCanvas.getContext('2d');
+    const screenTex = new THREE.CanvasTexture(screenCanvas);
+    const screenMesh = new THREE.Mesh(
+      new THREE.CircleGeometry(1.48, 36),
+      new THREE.MeshBasicMaterial({ map: screenTex, side: THREE.DoubleSide })
+    );
+    screenMesh.rotation.y = -Math.PI / 2;
+    screenMesh.position.set(3.42, 0, 0);
+    crossGroup.add(screenMesh);
+    scene.add(crossGroup);
+
+    function drawCrossScreen(offsetY = 0) {
+      screenCtx.clearRect(0, 0, 256, 256);
+      // 蛍光緑の背景
+      const grad = screenCtx.createRadialGradient(128, 128 + offsetY * 36, 10, 128, 128, 124);
+      grad.addColorStop(0, state.powerOn ? '#6ee7b7' : '#064e3b');
+      grad.addColorStop(0.8, state.powerOn ? '#10b981' : '#022c22');
+      grad.addColorStop(1, '#064e3b');
+      screenCtx.fillStyle = grad;
+      screenCtx.beginPath();
+      screenCtx.arc(128, 128, 126, 0, Math.PI * 2);
+      screenCtx.fill();
+
+      if (state.powerOn) {
+        // くっきりした十字の影
+        screenCtx.fillStyle = 'rgba(2, 6, 23, 0.88)';
+        const cy = 128 - offsetY * 42;
+        screenCtx.fillRect(128 - 18, cy - 78, 36, 156);
+        screenCtx.fillRect(128 - 78, cy - 18, 156, 36);
+      }
+      screenTex.needsUpdate = true;
+    }
+
+    // ===== 陰極線ビーム（チューブ）＋流れる電子の粒 =====
+    let beamMesh = null;
+    const beamMat = new THREE.MeshBasicMaterial({ color: 0x34d399, transparent: true, opacity: 0.72 });
+    const electronGroup = new THREE.Group();
+    const electronGeo = new THREE.SphereGeometry(0.11, 12, 12);
+    const electronMat = new THREE.MeshStandardMaterial({
+      color: 0x6ee7b7,
+      emissive: 0x10b981,
+      emissiveIntensity: 0.9,
+      roughness: 0.2
+    });
+    const electrons = [];
+    const ELECTRON_COUNT = 16;
+    for (let i = 0; i < ELECTRON_COUNT; i++) {
+      const m = new THREE.Mesh(electronGeo, electronMat);
+      electronGroup.add(m);
+      electrons.push({ mesh: m, offset: i / ELECTRON_COUNT });
+    }
+    scene.add(electronGroup);
+
+    // 向き矢印（電子・電流・力 F）
+    const eArrow = createThickArrow(0x34d399, 0.055, 0.16, 0.38);
+    eArrow.position.set(-2.9, -0.65, 0);
+    eArrow.userData.setDirection(new THREE.Vector3(1, 0, 0));
+    eArrow.userData.setLength(1.65);
+
+    const iArrow = createThickArrow(0xfacc15, 0.055, 0.16, 0.38);
+    iArrow.position.set(-1.25, 0.65, 0);
+    iArrow.userData.setDirection(new THREE.Vector3(-1, 0, 0));
+    iArrow.userData.setLength(1.65);
+
+    const fArrow = createThickArrow(0xf43f5e, 0.06, 0.18, 0.42);
+    scene.add(eArrow, iArrow, fArrow);
+
+    let beamCurve = null;
+    let flowPhase = 0;
+
+    // U字形磁石がクルックス管のガラス球中央部 (x ≈ -0.7..1.5, y = 0) をまたいでいる度合い（0〜1）
+    function getMagnetProximity() {
+      const dx = Math.max(0, Math.abs(state.magPos.x - 0.4) - 1.1);
+      const dy = Math.abs(state.magPos.y);
+      const dist = Math.hypot(dx, dy);
+      if (dist > 3.6) return 0;
+      return Math.exp(-(dist * dist) / 3.8);
+    }
+
+    // 電界＋磁界の合計偏向係数（+で上向き、-で下向き）
+    // 電子は左→右 (+X)、電流の向きは右→左 (-X)
+    //   奥N・手前S (magBackIsN=true):  B=(0,0,+1) → F = I×B = (-1,0,0)×(0,0,+1) = (0,+1,0) 上向き
+    //   手前N・奥S (magBackIsN=false): B=(0,0,-1) → F = I×B = (-1,0,0)×(0,0,-1) = (0,-1,0) 下向き
+    function getDeflectionParts() {
+      if (!state.powerOn) return { electricDef: 0, magneticDef: 0, totalDef: 0, proximity: 0 };
+      const proximity = getMagnetProximity();
+      const electricDef = (state.mode === 'tube') ? state.plateDir * state.plateV * 0.42 : 0;
+      const magneticDef = (state.magBackIsN ? 1 : -1) * proximity * 1.25;
+      return { electricDef, magneticDef, totalDef: electricDef + magneticDef, proximity };
+    }
+
+    function getDeflection() {
+      return getDeflectionParts().totalDef;
+    }
+
+    function rebuildBeam() {
+      if (beamMesh) {
+        scene.remove(beamMesh);
+        beamMesh.geometry.dispose();
+        beamMesh = null;
+      }
+      const def = getDeflection();
+      const pts = [];
+      const xStart = -3.8;
+      const xEnd = 3.55;
+      for (let i = 0; i <= 28; i++) {
+        const u = i / 28;
+        const x = xStart + u * (xEnd - xStart);
+        let y = 0;
+        // スリット通過後（x = -1.6 以降）で放物線状に曲がる
+        if (x > -1.6) {
+          const d = (x - (-1.6)) / (xEnd - (-1.6));
+          y = Math.max(-0.98, Math.min(0.98, def * d * d * 1.1));
+        }
+        pts.push(new THREE.Vector3(x, y, 0));
+      }
+      beamCurve = new THREE.CatmullRomCurve3(pts);
+
+      // 十字モードでは広い円錐状の光になるためビーム線は非表示
+      if (state.powerOn && state.mode !== 'cross') {
+        beamMesh = new THREE.Mesh(new THREE.TubeGeometry(beamCurve, 44, 0.055, 10, false), beamMat);
+        scene.add(beamMesh);
+      }
+
+      drawCrossScreen(def);
+    }
+
+    function updateVisuals() {
+      const isT = state.mode === 'tube';
+      const isC = state.mode === 'cross';
+
+      document.getElementById('mode-tube').classList.toggle('active', isT);
+      document.getElementById('mode-cross').classList.toggle('active', isC);
+      document.getElementById('ctrl-electric').classList.toggle('hidden', !isT);
+
+      electricGroup.visible = isT;
+      crossGroup.visible = isC;
+      phosphorScreen.visible = isT;
+
+      // 高圧電源のLED表示連動
+      psuLed.material.emissive.setHex(state.powerOn ? 0x10b981 : 0x000000);
+      psuLed.material.color.setHex(state.powerOn ? 0x34d399 : 0x334155);
+
+      // 電界プレート極性・端子・コード色の更新
+      const topIsPos = state.plateDir > 0;
+      topPlate.material = topIsPos ? platePosMat : plateNegMat;
+      botPlate.material = topIsPos ? plateNegMat : platePosMat;
+      topCap.material = topIsPos ? platePosMat : plateNegMat;
+      botCap.material = topIsPos ? plateNegMat : platePosMat;
+      defPostTop.material = topIsPos ? platePosMat : plateNegMat;
+      defPostBot.material = topIsPos ? plateNegMat : platePosMat;
+      topPlateCable.material.color.setHex(topIsPos ? 0xe11d48 : 0x0284c7);
+      botPlateCable.material.color.setHex(topIsPos ? 0x0284c7 : 0xe11d48);
+      topPlateLbl.position.y = topIsPos ? 1.08 : -1.08;
+      botPlateLbl.position.y = topIsPos ? -1.08 : 1.08;
+      document.getElementById('txt-plate').textContent = topIsPos ? '上が＋' : '下が＋';
+      document.getElementById('val-plate-v').textContent = state.plateV === 0 ? '0' : state.plateV < 1.2 ? '弱' : state.plateV > 2.2 ? '強' : '中';
+
+      // U字形磁石の位置と極性（奥N・手前S ／ 手前N・奥S）を更新
+      magnetGroup.position.set(state.magPos.x, state.magPos.y, state.magPos.z);
+      const backIsN = state.magBackIsN;
+      magBackPole.material = backIsN ? platePosMat : plateNegMat;
+      magBackBridge.material = backIsN ? platePosMat : plateNegMat;
+      magFrontBridge.material = backIsN ? plateNegMat : platePosMat;
+      magFrontMat.color.setHex(backIsN ? 0x0284c7 : 0xe11d48);
+      magBackLbl.position.z = backIsN ? -2.55 : 2.55;  // N極ラベル
+      magFrontLbl.position.z = backIsN ? 2.55 : -2.55; // S極ラベル
+      document.getElementById('txt-mag').textContent = backIsN ? '奥N・手前S' : '手前N・奥S';
+
+      const parts = getDeflectionParts();
+      const prox = parts.proximity;
+      document.getElementById('val-mag-prox').textContent = prox < 0.08 ? '影響なし' : prox < 0.4 ? '弱' : prox < 0.72 ? '中' : '強';
+
+      // 磁界矢印 B（U字形磁石の両極間、管をまたいだときに表示）
+      const bVisible = state.showB && prox > 0.08;
+      bArrowsGroup.visible = bVisible;
+      if (bVisible) {
+        // 奥N・手前S (backIsN): Bは奥→手前 (+Z)。手前N・奥S: 手前→奥 (-Z)
+        const bDirZ = backIsN ? 1 : -1;
+        bArrows.forEach(({ arrow, ox }) => {
+          arrow.position.set(ox, 0, -1.65 * bDirZ);
+          arrow.userData.setDirection(new THREE.Vector3(0, 0, bDirZ));
+          arrow.userData.setLength(3.3, 0.3);
+        });
+      }
+
+      // 電子・電流・力矢印
+      const def = parts.totalDef;
+      electronGroup.visible = state.powerOn && !isC;
+      eArrow.visible = state.powerOn && state.showE;
+      iArrow.visible = state.powerOn && state.showI;
+      fArrow.visible = state.powerOn && state.showF && Math.abs(def) > 0.05;
+      if (fArrow.visible) {
+        fArrow.position.set(0.1, 0, 0);
+        fArrow.userData.setDirection(new THREE.Vector3(0, def > 0 ? 1 : -1, 0));
+        fArrow.userData.setLength(0.7 + Math.min(1.1, Math.abs(def) * 0.75), 0.36);
+      }
+
+      // 電源ボタン
+      const pBtn = document.getElementById('btn-power');
+      if (state.powerOn) {
+        pBtn.textContent = '高圧電源：オン（陰極線を出す）';
+        pBtn.className = 'shrink-0 w-full py-2.5 px-3 rounded-xl border-2 border-emerald-400 bg-emerald-500/20 hover:bg-emerald-500/30 text-xs sm:text-sm font-black text-emerald-100 active:scale-[0.98] transition shadow';
+      } else {
+        pBtn.textContent = '高圧電源：オフ';
+        pBtn.className = 'shrink-0 w-full py-2.5 px-3 rounded-xl border-2 border-slate-500 bg-slate-800 hover:bg-slate-700 text-xs sm:text-sm font-black text-slate-300 active:scale-[0.98] transition shadow';
+      }
+
+      // バッジと解説
+      const badge = document.getElementById('status-badge');
+      const hint = document.getElementById('hint-box');
+      const magPolTxt = backIsN ? '奥N・手前S' : '手前N・奥S';
+      if (!state.powerOn) {
+        badge.textContent = '電源オフ：陰極線は出ていません';
+      } else if (prox > 0.08 && Math.abs(parts.electricDef) > 0.05) {
+        badge.textContent = Math.abs(def) < 0.08
+          ? '電界と磁界の力がつり合い、陰極線がほぼまっすぐ進んでいます！'
+          : `電界＋U字形磁石(${magPolTxt})の合力で「${def > 0 ? '上' : '下'}」へ曲がっています`;
+      } else if (prox > 0.08) {
+        badge.textContent = isC
+          ? `U字形磁石(${magPolTxt})をまたがせると、十字の影ごと「${def > 0 ? '上' : '下'}」にずれます`
+          : `U字形磁石(${magPolTxt})の磁界で「${def > 0 ? '上向き' : '下向き'}」へ曲がります（電流は右→左向き）`;
+      } else if (isT && Math.abs(parts.electricDef) > 0.05) {
+        badge.textContent = `電極板の電圧により、陰極線が「${topIsPos ? '上' : '下'}（＋極板の側）」へ曲がります`;
+      } else if (isC) {
+        badge.textContent = '右端のU字形磁石をドラッグしてクルックス管をまたがせてみよう';
+      } else {
+        badge.textContent = '右端のU字形磁石をドラッグしてクルックス管をまたがせてみよう（電極板の電圧も試せます）';
+      }
+
+      if (isT) {
+        hint.innerHTML = `<div class="font-bold text-sky-300 mb-1">観察のポイント</div><ul class="list-disc list-inside space-y-1 text-slate-300"><li>右端の<span class="text-sky-200 font-bold">U字形磁石</span>をドラッグしてクルックス管をまたがせると、陰極線が上下に曲がります。</li><li>電子は<span class="text-emerald-300 font-bold">左→右</span>ですが、約束上の電流は逆の<span class="text-amber-300 font-bold">右→左</span>です。</li><li>電極板に電圧をかけると、<span class="text-rose-300 font-bold">＋極板</span>側へ引き寄せられます（磁石との組み合わせも可能）。</li></ul>`;
+      } else {
+        hint.innerHTML = `<div class="font-bold text-sky-300 mb-1">観察のポイント（十字の影）</div><ul class="list-disc list-inside space-y-1 text-slate-300"><li>磁石が遠いと電子が直進し、右端の蛍光面に十字の影がくっきりできます。</li><li>右端の<span class="text-sky-200 font-bold">U字形磁石</span>を管にまたがせると影ごと上下にずれます。<span class="text-white font-bold">「横から」</span>視点もおすすめです。</li></ul>`;
+      }
+
+      rebuildBeam();
+    }
+
+    // ===== 視点プリセット =====
+    let cameraTargetPos = null;
+    const cameraTargetLook = new THREE.Vector3(-0.1, -0.55, 0.2);
+    function setCameraView(preset) {
+      if (preset === 'iso') cameraTargetPos = new THREE.Vector3(1.6, 2.1, 13.0);
+      else if (preset === 'front') cameraTargetPos = new THREE.Vector3(-0.1, -0.2, 13.8);
+      else if (preset === 'top') cameraTargetPos = new THREE.Vector3(-0.1, 13.8, 0.4);
+      else if (preset === 'side') cameraTargetPos = new THREE.Vector3(11.6, 0.1, 0.2);
+    }
+    document.querySelectorAll('.view-btn').forEach(btn => {
+      btn.addEventListener('click', () => setCameraView(btn.dataset.view));
+    });
+
+    // ===== 3D U字形磁石の直接ドラッグ操作（Raycaster ＋ OrbitControls一時停止） =====
+    const raycaster = new THREE.Raycaster();
+    const pointerNDC = new THREE.Vector2();
+    const dragPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
+    const dragHitPoint = new THREE.Vector3();
+    const dragOffset = new THREE.Vector3();
+
+    function updatePointerNDC(e) {
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointerNDC.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      pointerNDC.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+    }
+
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      updatePointerNDC(e);
+      raycaster.setFromCamera(pointerNDC, camera);
+      const hits = raycaster.intersectObject(magHitbox, false);
+      if (hits.length > 0) {
+        e.stopPropagation();
+        state.draggingMagnet = true;
+        state.magTargetPos = null;
+        controls.enabled = false;
+        renderer.domElement.style.cursor = 'grabbing';
+        if (raycaster.ray.intersectPlane(dragPlane, dragHitPoint)) {
+          dragOffset.set(
+            state.magPos.x - dragHitPoint.x,
+            state.magPos.y - dragHitPoint.y,
+            0
+          );
+        } else {
+          dragOffset.set(0, 0, 0);
+        }
+        renderer.domElement.setPointerCapture(e.pointerId);
+      }
+    }, true);
+
+    renderer.domElement.addEventListener('pointermove', (e) => {
+      updatePointerNDC(e);
+      raycaster.setFromCamera(pointerNDC, camera);
+      if (state.draggingMagnet) {
+        if (raycaster.ray.intersectPlane(dragPlane, dragHitPoint)) {
+          state.magPos.x = Math.max(-1.6, Math.min(5.8, dragHitPoint.x + dragOffset.x));
+          state.magPos.y = Math.max(-2.35, Math.min(2.2, dragHitPoint.y + dragOffset.y));
+          updateVisuals();
+        }
+      } else {
+        const hover = raycaster.intersectObject(magHitbox, false);
+        renderer.domElement.style.cursor = hover.length > 0 ? 'grab' : '';
+      }
+    });
+
+    const endMagDrag = () => {
+      if (state.draggingMagnet) {
+        state.draggingMagnet = false;
+        controls.enabled = true;
+        renderer.domElement.style.cursor = '';
+      }
+    };
+    renderer.domElement.addEventListener('pointerup', endMagDrag);
+    renderer.domElement.addEventListener('pointercancel', endMagDrag);
+
+    // ===== UI イベント =====
+    document.getElementById('btn-power').addEventListener('click', () => { state.powerOn = !state.powerOn; updateVisuals(); });
+    document.getElementById('mode-tube').addEventListener('click', () => { state.mode = 'tube'; updateVisuals(); });
+    document.getElementById('mode-cross').addEventListener('click', () => { state.mode = 'cross'; updateVisuals(); });
+
+    document.getElementById('btn-flip-plate').addEventListener('click', () => { state.plateDir *= -1; updateVisuals(); });
+    document.getElementById('slider-plate-v').addEventListener('input', (e) => { state.plateV = Number(e.target.value); updateVisuals(); });
+
+    document.getElementById('btn-flip-mag').addEventListener('click', () => { state.magBackIsN = !state.magBackIsN; updateVisuals(); });
+    document.getElementById('btn-mag-near').addEventListener('click', () => { state.magTargetPos = { ...MAG_NEAR }; });
+    document.getElementById('btn-mag-home').addEventListener('click', () => { state.magTargetPos = { ...MAG_HOME }; });
+
+    const bindToggle = (id, key) => {
+      const btn = document.getElementById(id);
+      btn.addEventListener('click', () => {
+        state[key] = !state[key];
+        btn.classList.toggle('active', state[key]);
+        updateVisuals();
+      });
+    };
+    bindToggle('tog-e', 'showE');
+    bindToggle('tog-i', 'showI');
+    bindToggle('tog-b', 'showB');
+    bindToggle('tog-f', 'showF');
+
+    function resize() {
+      const w = Math.max(200, wrap.clientWidth);
+      const h = Math.max(200, wrap.clientHeight);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+    }
+    window.addEventListener('resize', resize);
+
+    // ===== アニメーションループ =====
+    const clock = new THREE.Clock();
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+
+      if (cameraTargetPos) {
+        camera.position.lerp(cameraTargetPos, 0.12);
+        controls.target.lerp(cameraTargetLook, 0.12);
+        if (camera.position.distanceTo(cameraTargetPos) < 0.08) cameraTargetPos = null;
+      }
+
+      // 「管に近づける」「端に戻す」ボタン押下時の滑らかな移動
+      if (state.magTargetPos) {
+        state.magPos.x += (state.magTargetPos.x - state.magPos.x) * 0.14;
+        state.magPos.y += (state.magTargetPos.y - state.magPos.y) * 0.14;
+        state.magPos.z += (state.magTargetPos.z - state.magPos.z) * 0.14;
+        const d = Math.hypot(state.magTargetPos.x - state.magPos.x, state.magTargetPos.y - state.magPos.y);
+        if (d < 0.03) {
+          state.magPos.x = state.magTargetPos.x;
+          state.magPos.y = state.magTargetPos.y;
+          state.magPos.z = state.magTargetPos.z;
+          state.magTargetPos = null;
+        }
+        updateVisuals();
+      }
+
+      if (state.powerOn && beamCurve && state.mode !== 'cross') {
+        flowPhase = (flowPhase + dt * 0.28) % 1;
+        electrons.forEach(e => {
+          const t = (e.offset + flowPhase) % 1;
+          e.mesh.position.copy(beamCurve.getPoint(t));
+        });
+      }
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    resize();
+    updateVisuals();
+    animate();
+  </script>
+</body>
+</html>

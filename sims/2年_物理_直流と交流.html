@@ -1,0 +1,537 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>直流と交流シミュレータ | 中学2年理科</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & Noto Sans JP -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;700;800&family=Noto+Sans+JP:wght@400;500;700;900&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0; height: 100%;
+      font-family: 'Inter', 'Noto Sans JP', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #0f172a; color: #f1f5f9;
+      overflow: hidden; user-select: none; -webkit-user-select: none;
+    }
+    input[type="range"].sci-slider {
+      -webkit-appearance: none; appearance: none;
+      width: 100%; height: 10px; border-radius: 9999px;
+      background: #334155; outline: none; cursor: pointer;
+    }
+    input[type="range"].sci-slider::-webkit-slider-thumb {
+      -webkit-appearance: none; appearance: none;
+      width: 24px; height: 24px; border-radius: 50%;
+      background: #38bdf8; border: 3px solid #0f172a;
+      box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.45), 0 2px 6px rgba(0,0,0,0.45);
+      cursor: pointer;
+    }
+    input[type="range"].sci-slider::-moz-range-thumb {
+      width: 24px; height: 24px; border-radius: 50%;
+      background: #38bdf8; border: 3px solid #0f172a; cursor: pointer;
+    }
+    .seg-btn.active, .toggle-btn.active {
+      background: rgba(56, 189, 248, 0.22);
+      border-color: #38bdf8; color: #e0f2fe;
+      box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.35);
+    }
+    canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+    .panel-scroll::-webkit-scrollbar { width: 6px; }
+    .panel-scroll::-webkit-scrollbar-thumb { background: #475569; border-radius: 999px; }
+  </style>
+</head>
+<body class="h-[100dvh] w-screen flex flex-col bg-[#0f172a] text-slate-100">
+
+  <!-- コンパクトヘッダー -->
+  <header class="shrink-0 bg-[#1e293b]/95 border-b border-slate-700 px-3 sm:px-4 py-2">
+    <div class="max-w-7xl mx-auto flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-amber-400 via-sky-400 to-emerald-400 flex items-center justify-center shadow shrink-0">
+          <svg class="w-5 h-5 text-slate-950" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M2 12c2.5-5 5.5-5 8 0s5.5 5 8 0 2.5-5 4 0"></path>
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-sm sm:text-base font-bold text-slate-100 leading-tight truncate">直流と交流シミュレータ</h1>
+          <p class="text-[11px] text-slate-400 leading-tight truncate">粒の動き・2色LEDの点滅・残像・波形グラフを連動させて違いを比べよう</p>
+        </div>
+      </div>
+      <div class="hidden sm:flex items-center gap-1.5 text-[11px] shrink-0">
+        <span class="px-2 py-0.5 rounded bg-rose-500/20 border border-rose-500/40 text-rose-200 font-bold">赤LED：＋向き</span>
+        <span class="px-2 py-0.5 rounded bg-emerald-500/20 border border-emerald-500/40 text-emerald-200 font-bold">緑LED：－向き</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- メイン -->
+  <main class="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden">
+    <!-- 観察キャンバス -->
+    <section class="relative flex-1 min-h-[290px] bg-[#0b1222] overflow-hidden">
+      <canvas id="sim-canvas"></canvas>
+
+      <!-- 注釈 -->
+      <div class="absolute bottom-2 left-2.5 pointer-events-none text-[10px] sm:text-[11px] text-slate-400 bg-[#0f172a]/70 px-2 py-0.5 rounded">
+        ※実際の50Hz・60Hzは速すぎて目で見えないため、スロー観察用に周期の比を保ってゆっくり表示しています。
+      </div>
+    </section>
+
+    <!-- 操作パネル -->
+    <aside class="panel-scroll shrink-0 lg:w-80 bg-[#1e293b] border-t lg:border-t-0 lg:border-l border-slate-700 p-3 overflow-y-auto flex flex-col gap-3 max-h-[42dvh] lg:max-h-none">
+
+      <!-- モード切替 -->
+      <div class="shrink-0">
+        <div class="text-xs font-bold text-slate-300 mb-1.5">観察モード</div>
+        <div class="grid grid-cols-3 gap-1.5">
+          <button id="mode-dc" class="seg-btn px-1.5 py-2 rounded-lg border border-slate-600 bg-slate-800/70 text-xs font-bold text-slate-100 transition">直流<br><span class="text-[10px] font-normal text-slate-400">DC</span></button>
+          <button id="mode-ac" class="seg-btn px-1.5 py-2 rounded-lg border border-slate-600 bg-slate-800/70 text-xs font-bold text-slate-100 transition">交流<br><span class="text-[10px] font-normal text-slate-400">AC</span></button>
+          <button id="mode-compare" class="seg-btn active px-1.5 py-2 rounded-lg border border-slate-600 bg-slate-800/70 text-xs font-bold text-slate-100 transition">比較<br><span class="text-[10px] font-normal text-sky-300">同時</span></button>
+        </div>
+      </div>
+
+      <!-- 粒の表示種別 -->
+      <div class="shrink-0">
+        <div class="text-xs font-bold text-slate-300 mb-1.5">回路上の粒の表し方</div>
+        <div class="grid grid-cols-2 gap-1.5">
+          <button id="pt-current" class="seg-btn active px-2 py-2 rounded-lg border border-slate-600 bg-slate-800/70 text-xs font-bold text-amber-200 transition">電流の粒（＋→－）</button>
+          <button id="pt-electron" class="seg-btn px-2 py-2 rounded-lg border border-slate-600 bg-slate-800/70 text-xs font-bold text-sky-200 transition">電子の粒（－→＋）</button>
+        </div>
+      </div>
+
+      <!-- 直流設定 -->
+      <div id="ctrl-dc" class="shrink-0 rounded-lg bg-slate-900/50 border border-slate-700/80 p-2.5 flex flex-col gap-2.5">
+        <div class="text-xs font-bold text-amber-200">直流（DC：乾電池など）</div>
+        <button id="btn-flip-dc" class="w-full py-2 px-3 rounded-lg border border-amber-500/60 bg-amber-500/15 hover:bg-amber-500/25 text-xs font-bold text-amber-100 active:scale-[0.98] transition">
+          電源の向きを反転
+        </button>
+        <div>
+          <div class="flex items-center justify-between text-xs mb-1">
+            <span class="font-bold text-slate-300">電圧の大きさ</span>
+            <span id="val-dc-v" class="font-mono text-amber-300 font-bold">中</span>
+          </div>
+          <input id="slider-dc-v" type="range" min="0.4" max="1.0" step="0.1" value="0.7" class="sci-slider">
+        </div>
+      </div>
+
+      <!-- 交流設定 -->
+      <div id="ctrl-ac" class="shrink-0 rounded-lg bg-slate-900/50 border border-slate-700/80 p-2.5 flex flex-col gap-2.5">
+        <div class="text-xs font-bold text-sky-200">交流（AC：コンセント・発電機）</div>
+        <div class="grid grid-cols-2 gap-1.5">
+          <button id="freq-50" class="seg-btn active px-2 py-1.5 rounded-lg border border-slate-600 bg-slate-800/70 text-[11px] font-bold text-slate-100 transition">東日本 50Hz</button>
+          <button id="freq-60" class="seg-btn px-2 py-1.5 rounded-lg border border-slate-600 bg-slate-800/70 text-[11px] font-bold text-slate-100 transition">西日本 60Hz</button>
+        </div>
+        <div>
+          <div class="flex items-center justify-between text-xs mb-1">
+            <span class="font-bold text-slate-300">周波数（1秒の回数）</span>
+            <span id="val-freq" class="font-mono text-sky-300 font-bold">50 Hz</span>
+          </div>
+          <input id="slider-freq" type="range" min="20" max="100" step="5" value="50" class="sci-slider">
+        </div>
+        <div>
+          <div class="flex items-center justify-between text-xs mb-1">
+            <span class="font-bold text-slate-300">電圧の大きさ（振幅）</span>
+            <span id="val-ac-v" class="font-mono text-sky-300 font-bold">中</span>
+          </div>
+          <input id="slider-ac-v" type="range" min="0.4" max="1.0" step="0.1" value="0.7" class="sci-slider">
+        </div>
+      </div>
+
+      <!-- 表示・再生 -->
+      <div class="shrink-0 grid grid-cols-2 gap-1.5">
+        <button id="tog-trail" class="toggle-btn active px-2 py-2 rounded-lg border border-slate-600 bg-slate-800/70 text-xs font-bold text-slate-200 transition">残像ビュー</button>
+        <button id="tog-play" class="toggle-btn active px-2 py-2 rounded-lg border border-slate-600 bg-slate-800/70 text-xs font-bold text-slate-200 transition">再生中</button>
+      </div>
+
+      <!-- 観察のポイント -->
+      <div class="shrink-0 rounded-lg bg-sky-950/40 border border-sky-700/50 p-2.5 text-[11px] sm:text-xs leading-relaxed text-slate-200">
+        <div class="font-bold text-sky-300 mb-1">観察のポイント</div>
+        <ul class="list-disc list-inside space-y-1 text-slate-300">
+          <li><span class="text-amber-300 font-bold">直流</span>は一定の向きに流れ続けるため、LEDは<span class="text-white font-bold">片方だけ</span>光り続けます。</li>
+          <li><span class="text-sky-300 font-bold">交流</span>は粒がその場で<span class="text-white font-bold">往復</span>し、赤と緑のLEDが交互に点滅します。</li>
+          <li>残像ビューを見ると、交流の点滅が<span class="text-white font-bold">とぎれとぎれの点線</span>になってわかります。</li>
+        </ul>
+      </div>
+    </aside>
+  </main>
+
+  <script>
+    const canvas = document.getElementById('sim-canvas');
+    const ctx = canvas.getContext('2d');
+
+    const state = {
+      mode: 'compare',          // 'dc' | 'ac' | 'compare'
+      particleType: 'current',  // 'current' (黄: +→-) | 'electron' (水色: -→+)
+      dcDir: 1,                 // +1 or -1
+      dcAmp: 0.7,
+      acAmp: 0.7,
+      freq: 50,                 // 20〜100 Hz
+      showTrail: true,
+      playing: true,
+
+      time: 0,                  // スロー表示用仮想時間（秒）
+      dcFlowPos: 0,
+      w: 800,
+      h: 520,
+      dpr: 1
+    };
+
+    function updateUI() {
+      document.getElementById('mode-dc').classList.toggle('active', state.mode === 'dc');
+      document.getElementById('mode-ac').classList.toggle('active', state.mode === 'ac');
+      document.getElementById('mode-compare').classList.toggle('active', state.mode === 'compare');
+
+      document.getElementById('pt-current').classList.toggle('active', state.particleType === 'current');
+      document.getElementById('pt-electron').classList.toggle('active', state.particleType === 'electron');
+
+      document.getElementById('ctrl-dc').classList.toggle('hidden', state.mode === 'ac');
+      document.getElementById('ctrl-ac').classList.toggle('hidden', state.mode === 'dc');
+
+      document.getElementById('freq-50').classList.toggle('active', state.freq === 50);
+      document.getElementById('freq-60').classList.toggle('active', state.freq === 60);
+      document.getElementById('val-freq').textContent = `${state.freq} Hz`;
+      document.getElementById('slider-freq').value = state.freq;
+
+      const ampTxt = (v) => v < 0.55 ? '弱' : v > 0.85 ? '強' : '中';
+      document.getElementById('val-dc-v').textContent = ampTxt(state.dcAmp);
+      document.getElementById('val-ac-v').textContent = ampTxt(state.acAmp);
+
+      document.getElementById('tog-trail').classList.toggle('active', state.showTrail);
+      const pBtn = document.getElementById('tog-play');
+      pBtn.classList.toggle('active', state.playing);
+      pBtn.textContent = state.playing ? '再生中' : '一時停止';
+    }
+
+    // 1パネル分（DC または AC）の描画：回路・2色LED・残像・波形グラフ
+    function drawPanel(kind, x, y, w, h) {
+      const isDC = (kind === 'dc');
+      const amp = isDC ? state.dcAmp : state.acAmp;
+      const accent = isDC ? '#fbbf24' : '#38bdf8';
+
+      // 現在の瞬時値（-1..+1）
+      // 50Hz を視覚的に 0.65 Hz（約1.5秒で1周期）にスロー化（周期比は厳密に維持）
+      const visualOmega = (state.freq / 50) * Math.PI * 2 * 0.62;
+      const inst = isDC ? (state.dcDir * amp) : (Math.sin(state.time * visualOmega) * amp);
+
+      ctx.save();
+      // カード背景
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+      ctx.strokeStyle = isDC ? 'rgba(251, 191, 36, 0.35)' : 'rgba(56, 189, 248, 0.35)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.roundRect(x, y, w, h, 14);
+      ctx.fill();
+      ctx.stroke();
+
+      // タイトルバー
+      ctx.fillStyle = accent;
+      ctx.font = '800 13px "Noto Sans JP", sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText(isDC ? '直流（DC）— 一定の向きに流れる' : `交流（AC ${state.freq}Hz）— 周期的に向きが入れ替わる`, x + 14, y + 22);
+
+      // レイアウト分割（左：回路、右：波形グラフ、下：残像ビュー）
+      const trailH = state.showTrail ? Math.max(36, Math.min(48, h * 0.19)) : 0;
+      const bodyTop = y + 34;
+      const bodyH = h - 42 - trailH;
+      const splitX = x + Math.min(w * 0.46, 300);
+
+      // ===== 1. 回路＆粒＆2色LED =====
+      const cPadX = 22;
+      const cLeft = x + cPadX + 12;
+      const cRight = splitX - 18;
+      const cTop = bodyTop + Math.max(18, bodyH * 0.16);
+      const cBot = bodyTop + bodyH - Math.max(18, bodyH * 0.16);
+      const cMidY = (cTop + cBot) / 2;
+
+      const pts = [
+        { x: cLeft, y: cBot },
+        { x: cLeft, y: cTop },
+        { x: cRight, y: cTop },
+        { x: cRight, y: cBot },
+        { x: cLeft, y: cBot }
+      ];
+      ctx.strokeStyle = '#64748b';
+      ctx.lineWidth = 3;
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x, pts[0].y);
+      pts.slice(1).forEach(p => ctx.lineTo(p.x, p.y));
+      ctx.stroke();
+
+      // 粒の計算（電流の粒：＋→－、電子の粒：－→＋）
+      const signMul = state.particleType === 'current' ? 1 : -1;
+      const pColor = state.particleType === 'current' ? '#facc15' : '#38bdf8';
+      const pHalo = state.particleType === 'current' ? 'rgba(250, 204, 21, 0.28)' : 'rgba(56, 189, 248, 0.28)';
+
+      // 折れ線上の総長
+      const lens = [];
+      let totalLen = 0;
+      for (let i = 0; i < 4; i++) {
+        const d = Math.hypot(pts[i + 1].x - pts[i].x, pts[i + 1].y - pts[i].y);
+        lens.push(d);
+        totalLen += d;
+      }
+
+      const spacing = 26;
+      const shift = isDC
+        ? state.dcFlowPos * signMul
+        : Math.sin(state.time * visualOmega - Math.PI / 2) * 15 * amp * signMul;
+
+      for (let base = 0; base < totalLen; base += spacing) {
+        const dist = (((base + shift) % totalLen) + totalLen) % totalLen;
+        let acc = 0;
+        for (let i = 0; i < 4; i++) {
+          if (dist <= acc + lens[i] || i === 3) {
+            const t = lens[i] > 0 ? (dist - acc) / lens[i] : 0;
+            const px = pts[i].x + (pts[i + 1].x - pts[i].x) * t;
+            const py = pts[i].y + (pts[i + 1].y - pts[i].y) * t;
+            ctx.beginPath(); ctx.arc(px, py, 6.2, 0, Math.PI * 2);
+            ctx.fillStyle = pHalo; ctx.fill();
+            ctx.beginPath(); ctx.arc(px, py, 3.6, 0, Math.PI * 2);
+            ctx.fillStyle = pColor; ctx.fill();
+            break;
+          }
+          acc += lens[i];
+        }
+      }
+
+      // 電源シンボル（左辺）
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(cLeft - 14, cMidY - 14, 28, 28);
+      if (isDC) {
+        const plusTop = state.dcDir > 0;
+        ctx.strokeStyle = '#fbbf24';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(cLeft - 14, cMidY + (plusTop ? -6 : 6));
+        ctx.lineTo(cLeft + 14, cMidY + (plusTop ? -6 : 6));
+        ctx.stroke();
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.moveTo(cLeft - 8, cMidY + (plusTop ? 6 : -6));
+        ctx.lineTo(cLeft + 8, cMidY + (plusTop ? 6 : -6));
+        ctx.stroke();
+        ctx.fillStyle = '#fde68a';
+        ctx.font = '800 10px Inter, sans-serif';
+        ctx.textAlign = 'right';
+        ctx.fillText('+', cLeft - 17, cMidY + (plusTop ? -3 : 10));
+        ctx.fillStyle = '#94a3b8';
+        ctx.fillText('−', cLeft - 17, cMidY + (plusTop ? 10 : -3));
+      } else {
+        ctx.beginPath();
+        ctx.arc(cLeft, cMidY, 15, 0, Math.PI * 2);
+        ctx.fillStyle = '#0f172a';
+        ctx.fill();
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 2.4;
+        ctx.stroke();
+        ctx.fillStyle = '#7dd3fc';
+        ctx.font = '900 18px Inter, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('~', cLeft, cMidY + 1);
+      }
+
+      // 2色LED（右辺：赤＝inst>0、緑＝inst<0）
+      const redPower = Math.max(0, inst);
+      const greenPower = Math.max(0, -inst);
+      const drawLed = (lx, ly, colorRgb, power, label) => {
+        if (power > 0.06) {
+          ctx.beginPath();
+          ctx.arc(lx, ly, 16 + power * 14, 0, Math.PI * 2);
+          ctx.fillStyle = `rgba(${colorRgb}, ${(power * 0.42).toFixed(2)})`;
+          ctx.fill();
+        }
+        ctx.beginPath();
+        ctx.arc(lx, ly, 11, 0, Math.PI * 2);
+        ctx.fillStyle = power > 0.06 ? `rgba(${colorRgb}, ${(0.35 + power * 0.65).toFixed(2)})` : '#1e293b';
+        ctx.fill();
+        ctx.strokeStyle = power > 0.06 ? `rgba(${colorRgb}, 1)` : '#64748b';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.fillStyle = '#f8fafc';
+        ctx.font = '700 10px "Noto Sans JP", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(label, lx, ly + 0.5);
+      };
+      drawLed(cRight, cMidY - 17, '244, 63, 94', redPower, '赤');
+      drawLed(cRight, cMidY + 17, '52, 211, 153', greenPower, '緑');
+
+      // ===== 2. 時間変化グラフ（波形） =====
+      const gX = splitX + 10;
+      const gW = x + w - gX - 16;
+      const gY = bodyTop + 10;
+      const gH = bodyH - 20;
+      const gMidY = gY + gH / 2;
+
+      ctx.fillStyle = 'rgba(2, 6, 23, 0.72)';
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.roundRect(gX, gY, gW, gH, 10);
+      ctx.fill();
+      ctx.stroke();
+
+      // ゼロ基準線
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.moveTo(gX + 8, gMidY);
+      ctx.lineTo(gX + gW - 8, gMidY);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // 波形曲線
+      const timeWindow = 3.2; // 画面幅に表示する仮想秒数
+      ctx.beginPath();
+      const steps = 120;
+      for (let i = 0; i <= steps; i++) {
+        const u = i / steps;
+        const px = gX + 10 + u * (gW - 20);
+        const tSample = state.time - (1 - u) * timeWindow;
+        const val = isDC ? (state.dcDir * amp) : (Math.sin(tSample * visualOmega) * amp);
+        const py = gMidY - val * (gH * 0.38);
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 2.6;
+      ctx.stroke();
+
+      // 右端の現在値マーカー
+      const curY = gMidY - inst * (gH * 0.38);
+      ctx.beginPath();
+      ctx.arc(gX + gW - 10, curY, 5.5, 0, Math.PI * 2);
+      ctx.fillStyle = inst > 0.05 ? '#f43f5e' : inst < -0.05 ? '#34d399' : '#e2e8f0';
+      ctx.fill();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '700 10px "Noto Sans JP", sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText('＋側（赤）', gX + 10, gY + 13);
+      ctx.fillText('－側（緑）', gX + 10, gY + gH - 6);
+
+      // ===== 3. 残像ビュー（LEDを横に振ったときの光跡） =====
+      if (state.showTrail) {
+        const tX = x + 16;
+        const tW = w - 32;
+        const tY = y + h - trailH - 2;
+        const tH = trailH - 8;
+
+        ctx.fillStyle = 'rgba(2, 6, 23, 0.85)';
+        ctx.strokeStyle = '#334155';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.roundRect(tX, tY, tW, tH, 8);
+        ctx.fill();
+        ctx.stroke();
+
+        const labelW = 92;
+        const bandX = tX + labelW;
+        const bandW = tW - labelW - 12;
+        const bandCY = tY + tH / 2;
+
+        ctx.fillStyle = '#cbd5e1';
+        ctx.font = '700 10px "Noto Sans JP", sans-serif';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('LEDの残像', tX + 10, bandCY);
+
+        const dots = 56;
+        for (let i = 0; i < dots; i++) {
+          const u = i / (dots - 1);
+          const dx = bandX + u * bandW;
+          const tSample = state.time - (1 - u) * timeWindow;
+          const val = isDC ? (state.dcDir * amp) : (Math.sin(tSample * visualOmega) * amp);
+          const rP = Math.max(0, val);
+          const gP = Math.max(0, -val);
+          if (rP > 0.14) {
+            ctx.beginPath(); ctx.arc(dx, bandCY - 3, 4 + rP * 3, 0, Math.PI * 2);
+            ctx.fillStyle = `rgba(244, 63, 94, ${(0.25 + rP * 0.72).toFixed(2)})`;
+            ctx.fill();
+          }
+          if (gP > 0.14) {
+            ctx.beginPath(); ctx.arc(dx, bandCY + 3, 4 + gP * 3, 0, Math.PI * 2);
+            ctx.fillStyle = `rgba(52, 211, 153, ${(0.25 + gP * 0.72).toFixed(2)})`;
+            ctx.fill();
+          }
+        }
+      }
+
+      ctx.restore();
+    }
+
+    function render() {
+      ctx.save();
+      ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
+      ctx.fillStyle = '#0b1222';
+      ctx.fillRect(0, 0, state.w, state.h);
+
+      const pad = 12;
+      if (state.mode === 'dc') {
+        drawPanel('dc', pad, pad, state.w - pad * 2, state.h - pad * 2 - 22);
+      } else if (state.mode === 'ac') {
+        drawPanel('ac', pad, pad, state.w - pad * 2, state.h - pad * 2 - 22);
+      } else {
+        const panelH = (state.h - pad * 3 - 22) / 2;
+        drawPanel('dc', pad, pad, state.w - pad * 2, panelH);
+        drawPanel('ac', pad, pad * 2 + panelH, state.w - pad * 2, panelH);
+      }
+      ctx.restore();
+    }
+
+    let lastTime = performance.now();
+    function tick(now) {
+      requestAnimationFrame(tick);
+      const dt = Math.min((now - lastTime) / 1000, 0.05);
+      lastTime = now;
+
+      if (state.playing) {
+        state.time += dt;
+        // 粒の速さは一定の見やすい速度に保ち、DCの向きと強さで少し変化
+        state.dcFlowPos += dt * 36 * state.dcDir * (0.65 + state.dcAmp * 0.45);
+      }
+      render();
+    }
+
+    // ===== UI イベント =====
+    document.getElementById('mode-dc').addEventListener('click', () => { state.mode = 'dc'; updateUI(); });
+    document.getElementById('mode-ac').addEventListener('click', () => { state.mode = 'ac'; updateUI(); });
+    document.getElementById('mode-compare').addEventListener('click', () => { state.mode = 'compare'; updateUI(); });
+
+    document.getElementById('pt-current').addEventListener('click', () => { state.particleType = 'current'; updateUI(); });
+    document.getElementById('pt-electron').addEventListener('click', () => { state.particleType = 'electron'; updateUI(); });
+
+    document.getElementById('btn-flip-dc').addEventListener('click', () => { state.dcDir *= -1; updateUI(); });
+    document.getElementById('slider-dc-v').addEventListener('input', (e) => { state.dcAmp = Number(e.target.value); updateUI(); });
+
+    document.getElementById('freq-50').addEventListener('click', () => { state.freq = 50; updateUI(); });
+    document.getElementById('freq-60').addEventListener('click', () => { state.freq = 60; updateUI(); });
+    document.getElementById('slider-freq').addEventListener('input', (e) => { state.freq = Number(e.target.value); updateUI(); });
+    document.getElementById('slider-ac-v').addEventListener('input', (e) => { state.acAmp = Number(e.target.value); updateUI(); });
+
+    document.getElementById('tog-trail').addEventListener('click', () => { state.showTrail = !state.showTrail; updateUI(); });
+    document.getElementById('tog-play').addEventListener('click', () => { state.playing = !state.playing; updateUI(); });
+
+    function resize() {
+      const rect = canvas.parentElement.getBoundingClientRect();
+      state.dpr = Math.min(window.devicePixelRatio || 1, 2);
+      state.w = Math.max(300, rect.width);
+      state.h = Math.max(280, rect.height);
+      canvas.width = Math.round(state.w * state.dpr);
+      canvas.height = Math.round(state.h * state.dpr);
+    }
+    window.addEventListener('resize', resize);
+
+    resize();
+    updateUI();
+    requestAnimationFrame(tick);
+  </script>
+</body>
+</html>
