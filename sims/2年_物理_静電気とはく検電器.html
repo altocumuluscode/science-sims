@@ -101,7 +101,7 @@
         <div class="shrink-0 rounded-lg bg-slate-900/50 border border-slate-700/80 p-2.5 flex flex-col gap-2.5">
           <div class="text-xs font-bold text-slate-300">こする棒の種類</div>
           <div class="grid grid-cols-1 gap-1.5">
-            <button id="rod-pvc" class="seg-btn active px-2.5 py-2 rounded-lg border border-slate-600 bg-slate-800/70 text-xs font-bold text-slate-100 transition">塩ビストロー（－に帯電）</button>
+            <button id="rod-pvc" class="seg-btn active px-2.5 py-2 rounded-lg border border-slate-600 bg-slate-800/70 text-xs font-bold text-slate-100 transition">塩ビ管（－に帯電）</button>
             <button id="rod-glass" class="seg-btn px-2.5 py-2 rounded-lg border border-slate-600 bg-slate-800/70 text-xs font-bold text-slate-100 transition">ガラス棒（＋に帯電）</button>
           </div>
           <button id="btn-rub-once" class="w-full py-2.5 px-3 rounded-lg border border-sky-400/70 bg-sky-500/20 hover:bg-sky-500/30 text-xs font-black text-sky-100 active:scale-[0.98] transition">
@@ -126,10 +126,10 @@
       <!-- はく検電器 用コントロール -->
       <div id="ctrl-scope" class="shrink-0 hidden flex flex-col gap-3">
         <div class="shrink-0 rounded-lg bg-slate-900/50 border border-slate-700/80 p-2.5 flex flex-col gap-2.5">
-          <div class="text-xs font-bold text-slate-300">近づける棒の帯電</div>
+          <div class="text-xs font-bold text-slate-300">近づける棒の種類</div>
           <div class="grid grid-cols-2 gap-1.5">
-            <button id="scope-rod-neg" class="seg-btn active px-2 py-2 rounded-lg border border-slate-600 bg-slate-800/70 text-xs font-bold text-sky-200 transition">－に帯電</button>
-            <button id="scope-rod-pos" class="seg-btn px-2 py-2 rounded-lg border border-slate-600 bg-slate-800/70 text-xs font-bold text-rose-200 transition">＋に帯電</button>
+            <button id="scope-rod-neg" class="seg-btn active px-2 py-2 rounded-lg border border-slate-600 bg-slate-800/70 text-[11px] font-bold text-sky-200 transition">塩ビ管<br><span class="text-[10px] font-normal text-sky-300">－に帯電</span></button>
+            <button id="scope-rod-pos" class="seg-btn px-2 py-2 rounded-lg border border-slate-600 bg-slate-800/70 text-[11px] font-bold text-rose-200 transition">ガラス棒<br><span class="text-[10px] font-normal text-rose-300">＋に帯電</span></button>
           </div>
           <div>
             <div class="flex items-center justify-between text-xs mb-1">
@@ -175,9 +175,16 @@
       rodType: 'pvc',          // 'pvc' (－帯電) | 'glass' (＋帯電)
       rubCount: 0,             // 0〜6
       hangSign: -1,            // -1: －帯電, 0: 未帯電, +1: ＋帯電
-      clothPos: 0,             // 棒の上での布の相対位置 (-1..+1)
+      rodNormX: 0.25,          // こする棒の現在位置（画面幅比）
+      rodNormY: 0.58,          // こする棒の現在位置（画面高さ比）
+      rodDrag: false,
+      rodDragOffsetX: 0,
+      rodDragOffsetY: 0,
+      clothNormX: 0.25,        // 布の現在位置（画面幅比：自由にドラッグ可能）
+      clothNormY: 0.44,        // 布の現在位置（画面高さ比）
       clothDrag: false,
-      clothLastDir: 0,
+      clothDragOffsetX: 0,
+      clothDragOffsetY: 0,
       clothAccum: 0,
       rubFlash: 0,
       movingElectrons: [],     // { sx, sy, ex, ey, t }
@@ -242,7 +249,7 @@
           <div class="font-bold text-sky-300 mb-1">観察のポイント（摩擦と帯電）</div>
           <ul class="list-disc list-inside space-y-1 text-slate-300">
             <li>原子核（<span class="text-rose-300 font-bold">＋</span>）は動かず、移動するのは<span class="text-sky-300 font-bold">電子（－）だけ</span>です。</li>
-            <li>塩ビストローは電子を受け取って <span class="text-sky-300 font-bold">－</span> に、ガラス棒は電子をうばわれて <span class="text-rose-300 font-bold">＋</span> に帯電します。</li>
+            <li>塩ビ管は電子を受け取って <span class="text-sky-300 font-bold">－</span> に、ガラス棒は電子をうばわれて <span class="text-rose-300 font-bold">＋</span> に帯電します。</li>
             <li>同じ種類の電気どうしは<span class="text-amber-300 font-bold">反発</span>し、違う種類どうしは<span class="text-emerald-300 font-bold">引き合い</span>ます。</li>
           </ul>`;
       } else {
@@ -259,6 +266,10 @@
     function resetCharges() {
       state.rubCount = 0;
       state.movingElectrons = [];
+      state.rodNormX = 0.25;
+      state.rodNormY = 0.58;
+      state.clothNormX = 0.25;
+      state.clothNormY = 0.44;
       state.hangAngle = 0;
       state.hangVel = 0;
       state.scopeNetQ = 0;
@@ -269,23 +280,20 @@
       updateUI();
     }
 
-    // 1回こする処理（電子の移動アニメも発生）
+    // 1回こする処理（電子の移動アニメも発生：最大4回まで移動し、相手側にも電子が残る）
     function performRub() {
-      if (state.rubCount < 6) {
+      if (state.rubCount < 4) {
         state.rubCount += 1;
         state.rubFlash = 1.0;
         const L = getFrictionLayout();
-        // 塩ビ：布 → 棒へ電子移動 / ガラス：棒 → 布へ電子移動
-        const count = 2;
-        for (let i = 0; i < count; i++) {
-          const rx = L.rodCX + (Math.random() - 0.5) * L.rodW * 0.65;
-          const rodY = L.rodCY;
-          const clothY = L.clothCY;
-          if (state.rodType === 'pvc') {
-            state.movingElectrons.push({ sx: rx, sy: clothY + 12, ex: rx, ey: rodY, t: -i * 0.12 });
-          } else {
-            state.movingElectrons.push({ sx: rx, sy: rodY, ex: rx, ey: clothY + 12, t: -i * 0.12 });
-          }
+        // 塩ビ管：布 → 棒へ電子が1個移動 / ガラス棒：棒 → 布へ電子が1個移動
+        const rx = L.clothX + (Math.random() - 0.5) * L.clothW * 0.45;
+        const rodY = L.rodY;
+        const clothY = L.clothY;
+        if (state.rodType === 'pvc') {
+          state.movingElectrons.push({ sx: rx, sy: clothY + 12, ex: rx, ey: rodY, t: 0 });
+        } else {
+          state.movingElectrons.push({ sx: rx, sy: rodY, ex: rx, ey: clothY + 12, t: 0 });
         }
       }
       updateUI();
@@ -295,17 +303,44 @@
     function getFrictionLayout() {
       const w = state.w;
       const h = state.h;
-      const rodW = Math.min(280, w * 0.36);
-      const rodH = 44;
-      const rodCX = w * 0.33;
-      const rodCY = h * 0.56;
-      const clothW = Math.min(130, rodW * 0.48);
-      const clothH = 62;
-      const clothCY = rodCY - rodH * 0.5 - clothH * 0.42;
-      const hangCX = w * 0.74;
+      const rodW = Math.min(264, w * 0.35);
+      const rodH = 48;
+      const rubZoneX = w * 0.25;
+      const rubZoneY = h * 0.58;
+      const rodX = state.rodNormX * w;
+      const rodY = state.rodNormY * h;
+      const clothW = Math.min(156, rodW * 0.62);
+      const clothH = 68;
+      const clothX = state.clothNormX * w;
+      const clothY = state.clothNormY * h;
+      const hangCX = w * 0.78;
       const hangPivotY = h * 0.2;
-      const hangRodY = h * 0.56;
-      return { w, h, rodW, rodH, rodCX, rodCY, clothW, clothH, clothCY, hangCX, hangPivotY, hangRodY };
+      const hangRodY = h * 0.58;
+      return { w, h, rodW, rodH, rubZoneX, rubZoneY, rodX, rodY, clothW, clothH, clothX, clothY, hangCX, hangPivotY, hangRodY };
+    }
+
+    // 棒と布それぞれから吊るした物体への近接度と合力を計算（こすり位置では0で反応しない）
+    function getFrictionInfluence(L) {
+      const maxDist = Math.min(220, L.w * 0.28);
+      const minDist = 36;
+      const calcProx = (x, y) => {
+        const dist = Math.hypot(x - L.hangCX, y - L.hangRodY);
+        if (dist >= maxDist) return 0;
+        return Math.max(0, Math.min(1, 1 - (dist - minDist) / Math.max(40, maxDist - minDist)));
+      };
+
+      const rodProx = calcProx(L.rodX + L.rodW * 0.45, L.rodY);
+      const clothProx = calcProx(L.clothX + L.clothW * 0.45, L.clothY);
+
+      const rodSign = state.rodType === 'pvc' ? -1 : 1;
+      const rodNetQ = rodSign * state.rubCount;
+      const clothNetQ = -rodNetQ;
+
+      // 棒と布のそれぞれが吊るした物体に与える力（>0 反発, <0 引き合い）
+      const netEffect = (rodNetQ * rodProx + clothNetQ * clothProx) * state.hangSign;
+      const maxProx = Math.max(rodProx, clothProx);
+      const dominant = clothProx > rodProx ? 'cloth' : 'rod';
+      return { rodProx, clothProx, maxProx, rodNetQ, clothNetQ, netEffect, dominant };
     }
 
     function getScopeLayout() {
@@ -353,61 +388,35 @@
     // ===== モード1描画：摩擦と帯電 =====
     function renderFriction() {
       const L = getFrictionLayout();
-      const rodSign = state.rodType === 'pvc' ? -1 : 1;
-      const rodNetQ = rodSign * state.rubCount; // -6..+6
-      const clothNetQ = -rodNetQ;
+      const F = getFrictionInfluence(L);
+      const rodNetQ = F.rodNetQ;
+      const clothNetQ = F.clothNetQ;
 
-      // 棒と布のラベル
       ctx.save();
-      ctx.fillStyle = '#cbd5e1';
-      ctx.font = '700 13px "Noto Sans JP", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText('こする前の状態：＋と－が同じ数（電気を帯びていない）', L.rodCX, L.h * 0.2);
-
-      // 棒本体
-      const rodLeft = L.rodCX - L.rodW / 2;
-      const rodTop = L.rodCY - L.rodH / 2;
-      ctx.fillStyle = state.rodType === 'pvc' ? '#334155' : '#475569';
-      ctx.strokeStyle = rodNetQ === 0 ? '#94a3b8' : (rodNetQ < 0 ? '#38bdf8' : '#fb7185');
-      ctx.lineWidth = rodNetQ === 0 ? 2 : 3;
-      roundRect(rodLeft, rodTop, L.rodW, L.rodH, 20);
-      ctx.fill();
+      // こすり位置ガイド枠（棒を右へ動かしても元の場所がわかる）
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.22)';
+      ctx.setLineDash([5, 5]);
+      ctx.lineWidth = 1.4;
+      roundRect(L.rubZoneX - L.rodW / 2, L.rubZoneY - L.rodH / 2, L.rodW, L.rodH, 20);
       ctx.stroke();
+      ctx.setLineDash([]);
 
-      // 棒の名称と正味電荷
-      ctx.fillStyle = '#f8fafc';
-      ctx.font = '700 12px "Noto Sans JP", sans-serif';
-      const rodName = state.rodType === 'pvc' ? '塩ビストロー' : 'ガラス棒';
-      const qLabel = rodNetQ === 0 ? '中立 (0)' : (rodNetQ < 0 ? `－に帯電 (${rodNetQ})` : `＋に帯電 (+${rodNetQ})`);
-      ctx.fillText(`${rodName}：${qLabel}`, L.rodCX, L.rodCY + L.rodH / 2 + 24);
-
-      // 棒の中の電荷（＋は固定6個、－は増減）
-      const slots = 6;
-      const spacing = (L.rodW - 44) / (slots - 1);
-      for (let i = 0; i < slots; i++) {
-        const px = rodLeft + 22 + i * spacing;
-        drawCharge(px, L.rodCY - 9, +1, 8);
-      }
-      const rodElecCount = slots - rodNetQ; // pvc: 6..12, glass: 6..0
-      for (let i = 0; i < rodElecCount; i++) {
-        const row = i < 6 ? 0 : 1;
-        const col = i < 6 ? i : (i - 6);
-        const px = rodLeft + 22 + col * spacing;
-        const py = row === 0 ? L.rodCY + 10 : L.rodCY + 1;
-        const offsetX = row === 1 ? spacing * 0.35 : 0;
-        drawCharge(Math.min(rodLeft + L.rodW - 14, px + offsetX), py, -1, 7.5);
-      }
-
-      // 布（ドラッグしてこすれる）
-      const clothCX = L.rodCX + state.clothPos * (L.rodW * 0.28);
+      // 布（ドラッグで棒をこすったり、そのまま右の物体へ近づけられる！）
+      const clothCX = L.clothX;
       const clothLeft = clothCX - L.clothW / 2;
-      const clothTop = L.clothCY - L.clothH / 2;
+      const clothTop = L.clothY - L.clothH / 2;
+      ctx.save();
+      if (state.clothDrag) {
+        ctx.shadowColor = 'rgba(250, 204, 21, 0.45)';
+        ctx.shadowBlur = 14;
+      }
       ctx.fillStyle = state.rodType === 'pvc' ? '#3f3f46' : '#52525b';
-      ctx.strokeStyle = clothNetQ === 0 ? '#a1a1aa' : (clothNetQ < 0 ? '#38bdf8' : '#fb7185');
-      ctx.lineWidth = 2.4;
+      ctx.strokeStyle = state.clothDrag ? '#facc15' : (clothNetQ === 0 ? '#a1a1aa' : (clothNetQ < 0 ? '#38bdf8' : '#fb7185'));
+      ctx.lineWidth = state.clothDrag ? 3 : 2.4;
       roundRect(clothLeft, clothTop, L.clothW, L.clothH, 14);
       ctx.fill();
       ctx.stroke();
+      ctx.restore();
 
       // 摩擦フラッシュ
       if (state.rubFlash > 0.05) {
@@ -419,24 +428,28 @@
         ctx.restore();
       }
 
-      // 布の電荷（＋は固定6個、－は増減）
-      const cSpacing = (L.clothW - 28) / 5;
-      for (let i = 0; i < 6; i++) {
-        drawCharge(clothLeft + 14 + i * cSpacing, clothTop + 18, +1, 7);
+      // 布の電荷（こする前は＋8個・－8個で同数。こすると最大4個が相手とやり取りされる）
+      const cCols = 4;
+      const cStepX = (L.clothW - 36) / (cCols - 1);
+      for (let i = 0; i < 8; i++) {
+        const col = i % cCols;
+        const row = Math.floor(i / cCols);
+        drawCharge(clothLeft + 18 + col * cStepX, clothTop + (row === 0 ? 15 : 44), +1, 6.4);
       }
-      const clothElecCount = 6 - clothNetQ;
+      const clothElecCount = 8 - clothNetQ; // 4〜12個（常に電子が残る）
       for (let i = 0; i < clothElecCount; i++) {
-        const row = i < 6 ? 0 : 1;
-        const col = i < 6 ? i : (i - 6);
-        const px = clothLeft + 14 + col * cSpacing + (row === 1 ? 6 : 0);
-        const py = row === 0 ? clothTop + 38 : clothTop + 49;
-        drawCharge(Math.min(clothLeft + L.clothW - 12, px), py, -1, 6.8);
+        const col = i % cCols;
+        const row = Math.floor(i / cCols); // 0, 1, 2
+        const px = clothLeft + 18 + col * cStepX + (row === 2 ? 12 : 8);
+        const py = row === 0 ? clothTop + 26 : row === 1 ? clothTop + 55 : clothTop + 37;
+        drawCharge(Math.min(clothLeft + L.clothW - 11, px), py, -1, 6.0);
       }
 
       ctx.fillStyle = '#e2e8f0';
       ctx.font = '700 11px "Noto Sans JP", sans-serif';
+      ctx.textAlign = 'center';
       const clothLabel = clothNetQ === 0 ? '中立 (0)' : (clothNetQ < 0 ? `－ (${clothNetQ})` : `＋ (+${clothNetQ})`);
-      ctx.fillText(`布（ドラッグでこする）：${clothLabel}`, clothCX, clothTop - 12);
+      ctx.fillText(`布（こする／近づける）：${clothLabel}`, clothCX, clothTop - 12);
 
       // 移動中の電子アニメーション
       for (const e of state.movingElectrons) {
@@ -447,16 +460,7 @@
         }
       }
 
-      // 右側：吊るした棒との引き合い・反発
-      ctx.strokeStyle = 'rgba(148, 163, 184, 0.2)';
-      ctx.setLineDash([5, 5]);
-      ctx.beginPath();
-      ctx.moveTo(L.w * 0.56, L.h * 0.14);
-      ctx.lineTo(L.w * 0.56, L.h * 0.86);
-      ctx.stroke();
-      ctx.setLineDash([]);
-
-      // 天井バー
+      // 天井バーと吊るした物体（右側）
       ctx.strokeStyle = '#64748b';
       ctx.lineWidth = 4;
       ctx.beginPath();
@@ -464,7 +468,6 @@
       ctx.lineTo(L.hangCX + 55, L.hangPivotY);
       ctx.stroke();
 
-      // 揺れる棒
       const ropeLen = L.hangRodY - L.hangPivotY;
       ctx.save();
       ctx.translate(L.hangCX, L.hangPivotY);
@@ -489,16 +492,71 @@
       ctx.fillText(state.hangSign < 0 ? '−' : state.hangSign > 0 ? '+' : '0', 0, ropeLen + 1);
       ctx.restore();
 
-      // 力の向き矢印とラベル
-      const force = rodNetQ * state.hangSign; // >0 反発（右へ押す）, <0 引き合い（左へ引く）
+      // 棒本体（ドラッグして吊るした物体に近づけられる！）
+      const rodLeft = L.rodX - L.rodW / 2;
+      const rodTop = L.rodY - L.rodH / 2;
+      ctx.save();
+      if (state.rodDrag) {
+        ctx.shadowColor = 'rgba(250, 204, 21, 0.45)';
+        ctx.shadowBlur = 14;
+      }
+      if (state.rodType === 'glass') {
+        // ガラス棒らしい透き通った見た目
+        const gGrad = ctx.createLinearGradient(rodLeft, rodTop, rodLeft, rodTop + L.rodH);
+        gGrad.addColorStop(0, 'rgba(224, 242, 254, 0.45)');
+        gGrad.addColorStop(0.5, 'rgba(148, 163, 184, 0.25)');
+        gGrad.addColorStop(1, 'rgba(224, 242, 254, 0.35)');
+        ctx.fillStyle = gGrad;
+      } else {
+        ctx.fillStyle = '#334155';
+      }
+      ctx.strokeStyle = state.rodDrag ? '#facc15' : (rodNetQ === 0 ? '#94a3b8' : (rodNetQ < 0 ? '#38bdf8' : '#fb7185'));
+      ctx.lineWidth = state.rodDrag ? 3.2 : (rodNetQ === 0 ? 2 : 3);
+      roundRect(rodLeft, rodTop, L.rodW, L.rodH, 20);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+
+      // 棒の中の電荷（こする前は＋8個・－8個で同数。こすると最大4個が移動）
+      const rSlots = 8;
+      const rStep = (L.rodW - 36) / (rSlots - 1);
+      for (let i = 0; i < rSlots; i++) {
+        drawCharge(rodLeft + 18 + i * rStep, L.rodY - 10, +1, 6.8);
+      }
+      const rodElecCount = rSlots - rodNetQ; // 4〜12個
+      for (let i = 0; i < rodElecCount; i++) {
+        const isExtra = i >= rSlots;
+        const col = isExtra ? (i - rSlots) * 2 + 1 : i;
+        const px = rodLeft + 18 + Math.min(rSlots - 1, col) * rStep + (isExtra ? 6 : 0);
+        const py = isExtra ? L.rodY + 1 : L.rodY + 11;
+        drawCharge(Math.min(rodLeft + L.rodW - 12, px), py, -1, 6.4);
+      }
+
+      // 棒の名称とドラッグ案内
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = '700 12px "Noto Sans JP", sans-serif';
+      ctx.textAlign = 'center';
+      const rodName = state.rodType === 'pvc' ? '塩ビ管' : 'ガラス棒';
+      const qLabel = rodNetQ === 0 ? '中立 (0)' : (rodNetQ < 0 ? `－に帯電 (${rodNetQ})` : `＋に帯電 (+${rodNetQ})`);
+      ctx.fillText(`${rodName}：${qLabel}`, L.rodX, L.rodY + L.rodH / 2 + 20);
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '700 10.5px "Noto Sans JP", sans-serif';
+      ctx.fillText('◀ ドラッグして右の物体に近づけよう ▶', L.rodX, L.rodY + L.rodH / 2 + 37);
+
+      // 力の向き矢印とラベル（棒または布を近づけたときだけ表示！）
+      const nearName = F.dominant === 'cloth' ? '布' : rodName;
       ctx.fillStyle = '#cbd5e1';
       ctx.font = '700 12px "Noto Sans JP", sans-serif';
       ctx.textAlign = 'center';
       if (state.rubCount === 0) {
         ctx.fillText('まだ帯電していません', L.hangCX, L.hangRodY + 62);
+      } else if (F.maxProx < 0.08) {
+        ctx.fillText('まだ遠いので反応しません（棒や布を近づけよう）', L.hangCX, L.hangRodY + 62);
       } else if (state.hangSign === 0) {
         ctx.fillText('相手が未帯電（変化なし）', L.hangCX, L.hangRodY + 62);
-      } else if (force > 0) {
+      } else if (Math.abs(F.netEffect) < 0.08) {
+        ctx.fillText('棒と布の力が打ち消し合っています', L.hangCX, L.hangRodY + 62);
+      } else if (F.netEffect > 0) {
         drawForceArrow(L.hangCX - 46, L.hangRodY, L.hangCX + 46, L.hangRodY, '#fbbf24', '反発する！');
         ctx.fillStyle = '#fde68a';
         ctx.fillText('同種どうし → 反発して離れる', L.hangCX, L.hangRodY + 62);
@@ -512,11 +570,17 @@
       // 上部バッジ更新
       const badge = document.getElementById('status-badge');
       if (state.rubCount === 0) {
-        badge.textContent = '布を左右にドラッグしてこするか、「1回こする」ボタンを押してみよう';
-      } else if (state.rodType === 'pvc') {
-        badge.textContent = `電子（－）が布 → 塩ビストローへ移動！ 棒は －${state.rubCount} に帯電しました`;
+        badge.textContent = 'まず布をドラッグして棒の上でこするか、「1回こする」ボタンを押してみよう';
+      } else if (F.maxProx < 0.08) {
+        badge.textContent = `${rodName}は ${rodNetQ < 0 ? '－' : '＋'}${Math.abs(rodNetQ)}、布は ${clothNetQ < 0 ? '－' : '＋'}${Math.abs(clothNetQ)} に帯電！棒や布を右の物体に近づけよう`;
+      } else if (state.hangSign === 0) {
+        badge.textContent = '吊るした物体は帯電していないため、近づけても大きく動きません';
+      } else if (Math.abs(F.netEffect) < 0.08) {
+        badge.textContent = '＋と－の力が打ち消し合ってほぼつり合っています';
+      } else if (F.netEffect > 0) {
+        badge.textContent = `${nearName}を近づけると、同じ種類の電気どうしで反発します！`;
       } else {
-        badge.textContent = `電子（－）がガラス棒 → 布へ移動！ 棒は ＋${state.rubCount} に帯電しました`;
+        badge.textContent = `${nearName}を近づけると、違う種類の電気どうしで引き合います！`;
       }
     }
 
@@ -688,11 +752,19 @@
         }
       }
 
-      // ドラッグできる帯電棒
+      // ドラッグできる帯電棒（塩ビ管／ガラス棒）
       ctx.save();
       ctx.shadowColor = state.scopeRodSign < 0 ? 'rgba(56,189,248,0.4)' : 'rgba(244,63,94,0.4)';
       ctx.shadowBlur = 14;
-      ctx.fillStyle = state.scopeRodSign < 0 ? '#0369a1' : '#be123c';
+      if (state.scopeRodSign > 0) {
+        const gGrad = ctx.createLinearGradient(L.rodX - L.rodW / 2, L.rodY - L.rodH / 2, L.rodX - L.rodW / 2, L.rodY + L.rodH / 2);
+        gGrad.addColorStop(0, 'rgba(254, 205, 211, 0.55)');
+        gGrad.addColorStop(0.5, 'rgba(190, 18, 60, 0.48)');
+        gGrad.addColorStop(1, 'rgba(254, 205, 211, 0.45)');
+        ctx.fillStyle = gGrad;
+      } else {
+        ctx.fillStyle = '#0369a1';
+      }
       ctx.strokeStyle = state.scopeDragging ? '#facc15' : (state.scopeRodSign < 0 ? '#7dd3fc' : '#fda4af');
       ctx.lineWidth = 2.6;
       roundRect(L.rodX - L.rodW / 2, L.rodY - L.rodH / 2, L.rodW, L.rodH, 18);
@@ -709,7 +781,8 @@
       ctx.fillStyle = '#e2e8f0';
       ctx.font = '700 11px "Noto Sans JP", sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('ドラッグして金属板に近づけよう', L.rodX, L.rodY - L.rodH / 2 - 10);
+      const scopeRodName = state.scopeRodSign < 0 ? '塩ビ管（－）' : 'ガラス棒（＋）';
+      ctx.fillText(`${scopeRodName}：ドラッグして金属板に近づけよう`, L.rodX, L.rodY - L.rodH / 2 - 10);
 
       // 数値モニター更新
       const fmtQ = (v) => Math.abs(v) < 0.25 ? '0（中立）' : (v > 0 ? `＋${v.toFixed(1)}` : `－${Math.abs(v).toFixed(1)}`);
@@ -749,12 +822,13 @@
         state.movingElectrons.forEach(e => { e.t += dt * 1.9; });
         state.movingElectrons = state.movingElectrons.filter(e => e.t < 1.1);
 
-        // 吊るした棒の揺れ
-        const rodSign = state.rodType === 'pvc' ? -1 : 1;
-        const rodNetQ = rodSign * state.rubCount;
-        const targetAng = (state.rubCount === 0 || state.hangSign === 0)
+        // 吊るした物体の揺れ（棒または布を近づけたときだけ距離と電荷に応じて反応！）
+        const L = getFrictionLayout();
+        const F = getFrictionInfluence(L);
+        const clampedEff = Math.max(-4, Math.min(4, F.netEffect));
+        const targetAng = (state.rubCount === 0 || state.hangSign === 0 || Math.abs(clampedEff) < 0.05)
           ? 0
-          : (rodNetQ * state.hangSign > 0 ? -0.34 : 0.34) * (0.45 + state.rubCount * 0.1);
+          : (clampedEff > 0 ? -1 : 1) * Math.min(0.45, 0.14 + Math.abs(clampedEff) * 0.085);
         const acc = (targetAng - state.hangAngle) * 18 - state.hangVel * 4.2;
         state.hangVel += acc * dt;
         state.hangAngle += state.hangVel * dt;
@@ -820,10 +894,16 @@
       const pos = getPos(e);
       if (state.mode === 'friction') {
         const L = getFrictionLayout();
-        const clothCX = L.rodCX + state.clothPos * (L.rodW * 0.28);
-        if (Math.abs(pos.x - clothCX) < L.clothW * 0.7 && Math.abs(pos.y - L.clothCY) < L.clothH * 0.9) {
+        if (Math.abs(pos.x - L.clothX) < L.clothW * 0.65 && Math.abs(pos.y - L.clothY) < L.clothH * 0.85) {
           state.clothDrag = true;
+          state.clothDragOffsetX = pos.x - L.clothX;
+          state.clothDragOffsetY = pos.y - L.clothY;
           state.clothAccum = 0;
+          canvas.setPointerCapture(e.pointerId);
+        } else if (Math.abs(pos.x - L.rodX) < L.rodW * 0.58 && Math.abs(pos.y - L.rodY) < L.rodH * 1.1) {
+          state.rodDrag = true;
+          state.rodDragOffsetX = pos.x - L.rodX;
+          state.rodDragOffsetY = pos.y - L.rodY;
           canvas.setPointerCapture(e.pointerId);
         }
       } else {
@@ -841,14 +921,27 @@
       const pos = getPos(e);
       if (state.mode === 'friction' && state.clothDrag) {
         const L = getFrictionLayout();
-        const nextPos = Math.max(-1, Math.min(1, (pos.x - L.rodCX) / (L.rodW * 0.28)));
-        const dx = Math.abs(nextPos - state.clothPos);
-        state.clothPos = nextPos;
-        state.clothAccum += dx;
-        if (state.clothAccum > 0.95) {
-          state.clothAccum = 0;
-          performRub();
+        const prevX = state.clothNormX * state.w;
+        const nx = (pos.x - state.clothDragOffsetX) / state.w;
+        const ny = (pos.y - state.clothDragOffsetY) / state.h;
+        state.clothNormX = Math.max(0.10, Math.min(0.72, nx));
+        state.clothNormY = Math.max(0.18, Math.min(0.78, ny));
+        const curX = state.clothNormX * state.w;
+        const curY = state.clothNormY * state.h;
+        // 布が棒と触れ合っている範囲で横移動すると摩擦帯電が起きる
+        const touchingRod = Math.abs(curX - L.rodX) < (L.rodW + L.clothW) * 0.45 && Math.abs(curY - L.rodY) < (L.rodH + L.clothH) * 0.65;
+        if (touchingRod) {
+          state.clothAccum += Math.abs(curX - prevX);
+          if (state.clothAccum > 62) {
+            state.clothAccum = 0;
+            performRub();
+          }
         }
+      } else if (state.mode === 'friction' && state.rodDrag) {
+        const nx = (pos.x - state.rodDragOffsetX) / state.w;
+        const ny = (pos.y - state.rodDragOffsetY) / state.h;
+        state.rodNormX = Math.max(0.16, Math.min(0.68, nx));
+        state.rodNormY = Math.max(0.30, Math.min(0.76, ny));
       } else if (state.mode === 'scope' && state.scopeDragging) {
         const nx = (pos.x - state.scopeDragOffsetX) / state.w;
         const ny = (pos.y - state.scopeDragOffsetY) / state.h;
@@ -859,6 +952,7 @@
 
     const endDrag = () => {
       state.clothDrag = false;
+      state.rodDrag = false;
       state.scopeDragging = false;
     };
     canvas.addEventListener('pointerup', endDrag);
@@ -868,10 +962,13 @@
     document.getElementById('mode-friction').addEventListener('click', () => { state.mode = 'friction'; updateUI(); });
     document.getElementById('mode-scope').addEventListener('click', () => { state.mode = 'scope'; updateUI(); });
 
-    document.getElementById('rod-pvc').addEventListener('click', () => { state.rodType = 'pvc'; state.rubCount = 0; state.movingElectrons = []; updateUI(); });
-    document.getElementById('rod-glass').addEventListener('click', () => { state.rodType = 'glass'; state.rubCount = 0; state.movingElectrons = []; updateUI(); });
+    document.getElementById('rod-pvc').addEventListener('click', () => { state.rodType = 'pvc'; state.rubCount = 0; state.rodNormX = 0.25; state.rodNormY = 0.58; state.clothNormX = 0.25; state.clothNormY = 0.44; state.movingElectrons = []; updateUI(); });
+    document.getElementById('rod-glass').addEventListener('click', () => { state.rodType = 'glass'; state.rubCount = 0; state.rodNormX = 0.25; state.rodNormY = 0.58; state.clothNormX = 0.25; state.clothNormY = 0.44; state.movingElectrons = []; updateUI(); });
     document.getElementById('btn-rub-once').addEventListener('click', () => {
-      state.clothPos = state.clothPos > 0 ? -0.65 : 0.65;
+      state.rodNormX = 0.25;
+      state.rodNormY = 0.58;
+      state.clothNormX = state.clothNormX > 0.25 ? 0.19 : 0.31;
+      state.clothNormY = 0.44;
       performRub();
     });
 
